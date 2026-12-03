@@ -1,0 +1,30 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gate-windows-backend
+  datasource:
+    url: jdbc:h2:file:./data/gatewindows;MODE=MySQL;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+  h2:
+    console:
+      enabled: true
+
+gatewindows:
+  optimizer:
+    base-url: ${OPTIMIZER_BASE_URL:http://localhost:8001}
+  swiggy-mcp:
+    food-endpoint: https://mcp.swiggy.com/food
+    auth-base: https://mcp.swiggy.com
+    redirect-uri: ${SWIGGY_MCP_REDIRECT_URI:http://localhost:8080/api/mcp/oauth/callback}
+    default-token: ${SWIGGY_MCP_TOKEN:}

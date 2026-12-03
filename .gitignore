@@ -1,0 +1,51 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*secret*
+*credentials*
+
+# Node / Frontend build & dependencies
+node_modules/
+**/node_modules/
+frontend/dist/
+dist/
+.vite/
+npm-debug.log*
+
+# Java / Spring Boot / Maven
+backend/target/
+**/target/
+*.jar
+*.war
+*.class
+
+# Runtime H2 Database files
+backend/data/
+*.mv.db
+*.trace.db
+*.lock.db
+
+# Python / Optimizer caches & virtualenvs
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+**/.pytest_cache/
+.venv/
+venv/
+
+# Local media / agent scratch & video renders
+.agents/
+brag-output/
+
+# IDE & OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
