@@ -15,6 +15,16 @@ public class DeliveryWindow {
     private int endMinuteOffset;
     private int cutoffMinuteOffset;
     private boolean active = true;
+    @jakarta.persistence.Transient
+    private String gateId;
+    @jakarta.persistence.Transient
+    private String status = "OPEN"; // OPEN, CUTOFF, OPTIMISED, ORDERED, DISPATCHED, DELIVERED, MISSED, CREDITED, FALLBACK
+    @jakarta.persistence.Transient
+    private Integer minPoolSize = 3;
+    @jakarta.persistence.Transient
+    private Double promisedCreditInr = 25.0;
+    @jakarta.persistence.Transient
+    private Boolean autoOpenedFromMess = false;
 
     public DeliveryWindow() {}
 
@@ -41,4 +51,14 @@ public class DeliveryWindow {
     public void setCutoffMinuteOffset(int cutoffMinuteOffset) { this.cutoffMinuteOffset = cutoffMinuteOffset; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public String getGateId() { return gateId; }
+    public void setGateId(String gateId) { this.gateId = gateId; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+    public int getMinPoolSize() { return minPoolSize != null ? minPoolSize : 3; }
+    public void setMinPoolSize(Integer minPoolSize) { this.minPoolSize = minPoolSize; }
+    public double getPromisedCreditInr() { return promisedCreditInr != null ? promisedCreditInr : 25.0; }
+    public void setPromisedCreditInr(Double promisedCreditInr) { this.promisedCreditInr = promisedCreditInr; }
+    public boolean isAutoOpenedFromMess() { return Boolean.TRUE.equals(autoOpenedFromMess); }
+    public void setAutoOpenedFromMess(Boolean autoOpenedFromMess) { this.autoOpenedFromMess = autoOpenedFromMess; }
 }

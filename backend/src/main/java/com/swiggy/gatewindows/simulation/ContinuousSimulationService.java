@@ -43,7 +43,7 @@ public class ContinuousSimulationService {
     private final AtomicInteger tickCounter = new AtomicInteger(0);
     private final AtomicInteger waveCursor = new AtomicInteger(0);
     private final Set<String> sentHeadToGateBatches = Collections.synchronizedSet(new HashSet<>());
-    private volatile String lastEventMessage = "Live KL University evening simulation initialized at 8:00 PM.";
+    private volatile String lastEventMessage = "Live Gate-Permitted Campus evening simulation initialized at 8:00 PM.";
 
     @Value("${gatewindows.simulation.auto-start:true}")
     private boolean autoStart;
@@ -135,9 +135,16 @@ public class ContinuousSimulationService {
         if (!running.get()) {
             return;
         }
-        int step = Math.max(1, speed.get());
-        for (int i = 0; i < step; i++) {
-            tickOneMinute();
+        if (!OptimizationOrchestratorService.ENGINE_LOCK.tryLock()) {
+            return;
+        }
+        try {
+            int step = Math.max(1, speed.get());
+            for (int i = 0; i < step; i++) {
+                tickOneMinute();
+            }
+        } finally {
+            OptimizationOrchestratorService.ENGINE_LOCK.unlock();
         }
     }
 
@@ -364,7 +371,7 @@ public class ContinuousSimulationService {
         waveCursor.set(0);
         sentHeadToGateBatches.clear();
         demoSeeder.seedKlUniversityFourStudentScenario();
-        lastEventMessage = "[8:00 PM] Reset to KL University anchor wave (Rohith, Mobina, Sneha, Meghana) + streaming ready.";
+        lastEventMessage = "[8:00 PM] Reset to Gate-Permitted Campus anchor wave (Rohith, Mobina, Sneha, Meghana) + streaming ready.";
         return getState();
     }
 

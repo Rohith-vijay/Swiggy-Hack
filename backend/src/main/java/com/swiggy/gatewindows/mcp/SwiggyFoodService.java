@@ -42,10 +42,10 @@ public class SwiggyFoodService {
         if (!oauthService.isAuthenticated()) {
             return Map.of(
                     "dataSource", "SIMULATED_DEMO",
-                    "fallbackReason", "Swiggy OAuth 2.1 token not connected; returning KL University Campus Gate presets.",
+                    "fallbackReason", "Swiggy OAuth 2.1 token not connected; returning Gate-Permitted Campus Hub presets.",
                     "addresses", List.of(
-                            Map.of("id", "ADDR-SIM-KLU-MAIN", "addressLine", "KL University Main Gate, Green Fields, Vaddeswaram, Guntur 522302", "addressCategory", "WORK", "addressTag", "KL Main Gate"),
-                            Map.of("id", "ADDR-SIM-KLU-NORTH", "addressLine", "KL University Boys Hostel North Gate, Vaddeswaram 522302", "addressCategory", "HOME", "addressTag", "Hostel North Gate")
+                            Map.of("id", "ADDR-SIM-KLU-MAIN", "addressLine", "Campus Main Perimeter Gate (Gate-Permitted Pilot Hub, Vaddeswaram Corridor 522302)", "addressCategory", "WORK", "addressTag", "Main Perimeter Gate"),
+                            Map.of("id", "ADDR-SIM-KLU-NORTH", "addressLine", "Hostel North Perimeter Gate (Gate-Permitted Pilot Hub, Vaddeswaram Corridor 522302)", "addressCategory", "HOME", "addressTag", "Hostel North Gate")
                     ),
                     "pagination", Map.of("page", 1, "pageSize", 10, "total", 2, "totalPages", 1, "hasMore", false),
                     "resolution", Map.of("defaultAddressId", "ADDR-SIM-KLU-MAIN", "resolutionSource", "ranked_saved_address", "needsUserClarification", false)
@@ -73,10 +73,10 @@ public class SwiggyFoodService {
                 res.put("dataSource", "SWIGGY_MCP_LIVE");
                 return res;
             } catch (Exception ex) {
-                return fallbackRestaurants(query, "Live Swiggy MCP call failed (" + ex.getMessage() + "); showing KL University simulated catalog.");
+                return fallbackRestaurants(query, "Live Swiggy MCP call failed (" + ex.getMessage() + "); showing Gate-Permitted Campus Hub simulated catalog.");
             }
         }
-        return fallbackRestaurants(query, "Swiggy OAuth 2.1 PKCE not connected; showing KL University simulated restaurant catalog.");
+        return fallbackRestaurants(query, "Swiggy OAuth 2.1 PKCE not connected; showing Gate-Permitted Campus Hub simulated restaurant catalog.");
     }
 
     private Map<String, Object> fallbackRestaurants(String query, String reason) {
@@ -121,7 +121,7 @@ public class SwiggyFoodService {
             }
         }
         return fallbackMenu(restaurantId, oauthService.isAuthenticated()
-                ? "Simulated KL University demo restaurant selected."
+                ? "Simulated Gate-Permitted Campus Hub demo restaurant selected."
                 : "Swiggy OAuth 2.1 PKCE not connected; showing simulated restaurant menu.");
     }
 
@@ -248,6 +248,10 @@ public class SwiggyFoodService {
             throw new SwiggyMcpClient.SwiggyMcpException("SWIGGY_MCP_UNAUTHENTICATED",
                     "Cannot call place_food_order without live Swiggy OAuth 2.1 session.", 401);
         }
+        if (!mcpClient.isLiveOrderingAllowed()) {
+            throw new SwiggyMcpClient.SwiggyMcpException("LIVE_ORDERS_DISABLED",
+                    "Dry run: real order placement is switched off in this prototype.", 403);
+        }
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("addressId", addressId);
         if (paymentMethod != null && !paymentMethod.isBlank()) {
@@ -267,7 +271,22 @@ public class SwiggyFoodService {
             throw new SwiggyMcpClient.SwiggyMcpException("SWIGGY_MCP_UNAUTHENTICATED",
                     "Live tracking requires Swiggy OAuth 2.1 authentication.", 401);
         }
-        JsonNode data = mcpClient.callTool("track_food_order", Map.of("orderId", swiggyOrderId));
+        JsonNode data;
+        try {
+            data = mcpClient.callTool("get_food_delivery_status", Map.of("orderId", swiggyOrderId));
+        } catch (Exception primaryEx) {
+            data = mcpClient.callTool("track_food_order", Map.of("orderId", swiggyOrderId));
+        }
+        Map<String, Object> res = objectMapper.convertValue(data, new TypeReference<>() {});
+        res.put("dataSource", "SWIGGY_MCP_LIVE");
+        return res;
+    }
+
+    public Map<String, Object> getLiveFoodOrders(int count) {
+        if (!oauthService.isAuthenticated()) {
+            return Map.of("dataSource", "SAMPLE_FIXTURE", "orders", List.of());
+        }
+        JsonNode data = mcpClient.callTool("get_food_orders", Map.of("count", count));
         Map<String, Object> res = objectMapper.convertValue(data, new TypeReference<>() {});
         res.put("dataSource", "SWIGGY_MCP_LIVE");
         return res;
@@ -275,21 +294,21 @@ public class SwiggyFoodService {
 
     public Map<String, Object> getCapabilityMatrix() {
         List<Map<String, Object>> realMcp = List.of(
-                cap("get_addresses / create_address", "Discover", "SUPPORTED_LIVE", "Retrieve saved addresses or geocode campus gate addresses via Swiggy Food MCP."),
+                cap("get_addresses / create_address", "Discover", "SUPPORTED_LIVE", "Retrieve saved addresses or geocode serviceable gate addresses via Swiggy Food MCP."),
                 cap("search_restaurants", "Discover", "SUPPORTED_LIVE", "Live restaurant search near address/lat-lng with availabilityStatus & deliveryTimeMinutes."),
                 cap("get_restaurant_menu / search_menu", "Discover", "SUPPORTED_LIVE", "Live category menu browsing, dish search, variants, and add-ons."),
-                cap("update_food_cart / get_food_cart / flush_food_cart", "Cart", "SUPPORTED_LIVE", "Live single-restaurant Swiggy cart creation and bill pricing (₹1,000 v1 cap)."),
-                cap("fetch_food_coupons / apply_food_coupon", "Cart", "SUPPORTED_LIVE", "COD-valid coupon discovery and application."),
-                cap("get_payment_options / place_food_order / confirm_order", "Order", "SUPPORTED_LIVE", "Live order placement (Cash/COD, UPI intent/QR, Swiggy Money) requiring explicit user confirmation."),
-                cap("track_food_order / get_food_delivery_status / get_food_orders", "Track", "SUPPORTED_LIVE", "Live order status, ETA text, and delivery polling.")
+                cap("update_food_cart / get_food_cart / flush_food_cart", "Cart", "SUPPORTED_LIVE", "Single-restaurant Swiggy cart creation and real delivery_charge / to_pay breakdown (₹1,000 cap)."),
+                cap("fetch_food_coupons / apply_food_coupon", "Cart", "SUPPORTED_LIVE", "Coupon discovery and application."),
+                cap("get_payment_options / place_food_order", "Order", "SUPPORTED_LIVE", "Available in Swiggy MCP but switched off here (allow-live-orders=false). Dry run only."),
+                cap("get_food_delivery_status / get_food_orders", "Track", "SUPPORTED_LIVE", "Live order status, deliveryBy/serverNow timestamps, pollIntervalSec, and order history.")
         );
 
         List<Map<String, Object>> simulated = List.of(
-                cap("Scheduled Delivery Time Windows", "Gate Windows", "SIMULATED_PROTOTYPE", "Swiggy Food MCP only supports immediate ASAP checkout; 15-min campus slots are modeled in our coordination backend."),
-                cap("Cross-User Order Pooling & Compatibility", "Gate Windows", "SIMULATED_PROTOTYPE", "Swiggy MCP carts/orders are single-user; Gate Windows evaluates independent orders across students."),
-                cap("VRPTW Multi-Restaurant Batching & Routing", "Optimizer", "SIMULATED_PROTOTYPE", "Google OR-Tools VRPTW engine computes pickup sequences, detours, and batch splits."),
-                cap("Delivery Partner Capacity & Dispatch", "Logistics", "SIMULATED_PROTOTYPE", "Swiggy MCP does not expose rider fleet state, carrying capacity, GPS, or dispatch mutation."),
-                cap("Coordinated Gate Arrival Notifications", "Student UX", "SIMULATED_PROTOTYPE", "Simulated push notifications alerting batched students at KL University gates.")
+                cap("Mess-Menu Auto-Window & Join Forecast (MessGap)", "Demand", "SIMULATED_PROTOTYPE", "Hostel mess ratings (<=2.5) auto-open dinner windows & drive synthetic expected-joins forecast."),
+                cap("Joinable Hostel Pools & Falling Fee Ladder", "Huddle Pool", "SIMULATED_PROTOTYPE", "Cross-user pooling and shared per-member delivery fee formula require platform-side pool support."),
+                cap("Second Restaurant Same-Window Merge (DoubleDash)", "Huddle Pool", "SIMULATED_PROTOTYPE", "Swiggy MCP carts are single-restaurant; combining 2 nearby restaurants into one delivery is simulated."),
+                cap("Cutoff Pool Assignment & Fair Rider Pay", "Optimizer", "SIMULATED_PROTOTYPE", "Python OR-Tools /assign-pools engine back-schedules cook times and models pickup+drop+item rider pay."),
+                cap("UPI Split Pay, Floor Runner & On-Time Credit", "Settlement", "SIMULATED_PROTOTYPE", "Host-confirmed UPI deep links, runner gate checklists, and MISSED->CREDITED SLA refunds.")
         );
 
         Map<String, Object> out = new LinkedHashMap<>();

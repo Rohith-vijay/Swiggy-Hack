@@ -42,10 +42,14 @@ venv/
 # Local media / agent scratch & video renders
 .agents/
 brag-output/
+brag-output-*/
 
 # IDE & OS files
 .idea/
 .vscode/
+.settings/
+.project
+.classpath
 *.iml
 .DS_Store
 Thumbs.db

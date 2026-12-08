@@ -44,7 +44,10 @@ public class BusinessModelService {
                 .mapToLong(b -> b.getOrderIdsCsv().split(",").length)
                 .sum();
         double avgBatchSize = batches.isEmpty() ? 0.0
-                : Math.round((double) batches.stream().mapToInt(b -> b.getOrderIdsCsv().split(",").length).sum() / batches.size() * 100.0) / 100.0;
+                : Math.round((double) batches.stream()
+                        .filter(b -> b.getOrderIdsCsv() != null && !b.getOrderIdsCsv().isBlank())
+                        .mapToInt(b -> b.getOrderIdsCsv().split(",").length)
+                        .sum() / batches.size() * 100.0) / 100.0;
 
         double sessionBaselineCost = batches.stream().mapToDouble(Batch::getBaselineFulfilmentCostInr).sum();
         double sessionOptimizedCost = batches.stream().mapToDouble(Batch::getOptimizedFulfilmentCostInr).sum();
@@ -55,7 +58,8 @@ public class BusinessModelService {
         double sessionDistSavedKm = batches.stream().mapToDouble(Batch::getDistanceSavedKm).sum();
 
         Map<String, Object> actualSession = new LinkedHashMap<>();
-        actualSession.put("label", "ACTUAL_PROTOTYPE_SESSION (Simulated Orders & OR-Tools Output)");
+        actualSession.put("label", "PROTOTYPE_SIMULATION_OUTPUT (Synthetic Seed + OR-Tools Model — NOT Measured Swiggy Savings or Demand)");
+        actualSession.put("isSimulatedModelOutput", true);
         actualSession.put("totalOrders", totalOrders);
         actualSession.put("gateWindowOrders", gateWindowOrders);
         actualSession.put("adoptionRatePct", totalOrders == 0 ? 0.0 : Math.round((gateWindowOrders * 100.0 / totalOrders) * 10.0) / 10.0);
@@ -84,7 +88,15 @@ public class BusinessModelService {
         high.incrementalOrderGrowthPct = Math.min(25.0, a.incrementalOrderGrowthPct * 1.5);
 
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("disclaimer", "Financial projections below use editable illustrative assumptions for a sample 10,000-student campus. They are NOT verified Swiggy financial data. Contribution figures represent incremental gross contribution before corporate overhead, not net profit. Delivery savings and incremental order contribution are tracked separately to prevent double-counting.");
+        out.put("disclaimer", "SIMULATION MODEL NOTICE: Both the live prototype session metrics (seeded orders & OR-Tools output) and the monthly scenarios use synthetic/illustrative assumptions for a sample 10,000-student campus. Neither represents measured Swiggy customer adoption, demand, or financial savings. Published Swiggy FY26 food figures are shown separately.");
+        out.put("swiggyOfficialContext", Map.of(
+                "fy26FoodGovInrCrores", 34593,
+                "fy26FoodOrdersMillions", 714.3,
+                "fy26FoodAovInr", 484,
+                "fy26FoodContribMarginPct", 7.5,
+                "fy26FoodAdjEbitdaPct", 2.9,
+                "platformFeeInr", 17.58
+        ));
         out.put("assumptions", a);
         out.put("actualSessionMetrics", actualSession);
         out.put("baseProjection", baseProjection);

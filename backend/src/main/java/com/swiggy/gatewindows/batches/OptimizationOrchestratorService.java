@@ -3,6 +3,7 @@ package com.swiggy.gatewindows.batches;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.swiggy.gatewindows.campus.CampusGate;
 import com.swiggy.gatewindows.campus.CampusGateRepository;
+import com.swiggy.gatewindows.config.OperationalConfigController;
 import com.swiggy.gatewindows.orders.CustomerOrder;
 import com.swiggy.gatewindows.orders.CustomerOrderRepository;
 import com.swiggy.gatewindows.orders.Restaurant;
@@ -15,10 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
 import java.util.*;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 @Service
 public class OptimizationOrchestratorService {
+
+    public static final ReentrantLock ENGINE_LOCK = new ReentrantLock();
 
     private final CustomerOrderRepository orderRepository;
     private final BatchRepository batchRepository;
@@ -29,6 +33,7 @@ public class OptimizationOrchestratorService {
     private final DeliveryStatusLogRepository statusLogRepository;
     private final RestClient restClient;
     private final String optimizerBaseUrl;
+    private final OperationalConfigController operationalConfig;
 
     public OptimizationOrchestratorService(
             CustomerOrderRepository orderRepository,
@@ -38,6 +43,7 @@ public class OptimizationOrchestratorService {
             SimulatedRiderRepository riderRepository,
             GateNotificationRepository notificationRepository,
             DeliveryStatusLogRepository statusLogRepository,
+            OperationalConfigController operationalConfig,
             RestClient.Builder builder,
             @Value("${gatewindows.optimizer.base-url:http://localhost:8001}") String optimizerBaseUrl
     ) {
@@ -48,12 +54,13 @@ public class OptimizationOrchestratorService {
         this.riderRepository = riderRepository;
         this.notificationRepository = notificationRepository;
         this.statusLogRepository = statusLogRepository;
+        this.operationalConfig = operationalConfig;
         this.restClient = builder.build();
         this.optimizerBaseUrl = optimizerBaseUrl;
     }
 
     @Transactional
-    public Map<String, Object> runOptimization(String solverMode, Integer riderCapacityOverride, Double maxDetourKmOverride) {
+    public synchronized Map<String, Object> runOptimization(String solverMode, Integer riderCapacityOverride, Double maxDetourKmOverride) {
         List<Batch> existingBatches = batchRepository.findAllByOrderByBatchCodeAsc();
         Set<String> lockedBatchIds = existingBatches.stream()
                 .filter(b -> !"PLANNED".equals(b.getStatus()))
@@ -65,6 +72,7 @@ public class OptimizationOrchestratorService {
                 .filter(b -> "PLANNED".equals(b.getStatus()))
                 .toList();
         batchRepository.deleteAll(plannedBatches);
+        batchRepository.flush();
 
         int maxNum = existingBatches.stream()
                 .filter(b -> lockedBatchIds.contains(b.getId()))
@@ -395,8 +403,10 @@ public class OptimizationOrchestratorService {
         }
 
         List<Map<String, Object>> riderInputs = new ArrayList<>();
+        var opCfg = operationalConfig.current();
         for (SimulatedRider r : riders) {
-            int cap = riderCapacityOverride != null ? riderCapacityOverride : r.getCarryingCapacity();
+            int rawCap = riderCapacityOverride != null ? riderCapacityOverride : Math.min(r.getCarryingCapacity(), opCfg.maxOrdersPerBatch);
+            int cap = Math.max(1, Math.min(10, rawCap));
             riderInputs.add(Map.of(
                     "rider_id", r.getId(),
                     "name", r.getName(),
@@ -409,15 +419,18 @@ public class OptimizationOrchestratorService {
 
         Map<String, Object> cfg = new LinkedHashMap<>();
         cfg.put("solver_mode", solverMode);
-        if (maxDetourKmOverride != null) {
-            cfg.put("max_detour_km", maxDetourKmOverride);
-        }
+        cfg.put("max_detour_km", maxDetourKmOverride != null ? maxDetourKmOverride : opCfg.maxDetourKm);
+        cfg.put("max_bag_dwell_minutes", opCfg.maxBagDwellMinutes);
+        cfg.put("max_rider_wait_minutes", opCfg.maxRiderWaitMinutes);
+        cfg.put("pickup_service_minutes", opCfg.prepBufferMinutes);
+        cfg.put("student_discount_inr", opCfg.studentDiscountInr);
+        cfg.put("rider_incentive_inr", opCfg.riderIncentiveInr);
 
         return Map.of(
                 "gate", Map.of(
                         "id", gate.getId(),
                         "name", gate.getName(),
-                        "campus_name", "KL University",
+                        "campus_name", "Campus Perimeter Hub (Gate-Permitted Pilot)",
                         "latitude", gate.getLatitude(),
                         "longitude", gate.getLongitude(),
                         "dropoff_dwell_minutes", 2
@@ -441,8 +454,11 @@ public class OptimizationOrchestratorService {
             Restaurant r = restaurantMap.get(o.getRestaurantId());
             double rLat = r != null ? r.getLatitude() : gate.getLatitude() + 0.01;
             double rLng = r != null ? r.getLongitude() : gate.getLongitude() - 0.01;
-            int arrMin = Math.min(o.getWindowEndMinute() != null ? o.getWindowEndMinute() - 2 : 35, o.getPlacedAtMinute() + o.getPrepTimeMinutes() + 10);
             int depMin = Math.max(0, o.getPlacedAtMinute() + o.getPrepTimeMinutes() - 3);
+            int minTravelArrival = depMin + 10;
+            int winEnd = o.getWindowEndMinute() != null ? o.getWindowEndMinute() : 45;
+            int arrMin = Math.max(minTravelArrival, Math.min(winEnd, minTravelArrival));
+            boolean winFeasible = arrMin <= winEnd;
             var b = batchesArr.addObject();
             b.put("window_id", o.getWindowId());
             b.put("window_label", o.getWindowLabel());
@@ -464,8 +480,8 @@ public class OptimizationOrchestratorService {
             b.put("dispatch_minute", depMin);
             b.put("expected_gate_arrival_minute", arrMin);
             b.put("expected_gate_arrival_str", formatMin(arrMin));
-            b.put("window_feasible", true);
-            b.put("lateness_minutes", 0);
+            b.put("window_feasible", winFeasible);
+            b.put("lateness_minutes", Math.max(0, arrMin - winEnd));
             b.put("baseline_fulfilment_cost_inr", 45.0);
             b.put("optimized_fulfilment_cost_inr", 45.0);
             b.put("estimated_savings_inr", 0.0);
@@ -491,6 +507,23 @@ public class OptimizationOrchestratorService {
             s2.putArray("order_ids").add(o.getId()); s2.putArray("student_names").add(o.getStudentName());
         }
         return root;
+    }
+
+    public JsonNode compareBaseline(String scenario) {
+        var opCfg = operationalConfig.current();
+        Map<String, Object> body = Map.of(
+                "scenario", scenario != null ? scenario : "NORMAL",
+                "rider_capacity", opCfg.maxOrdersPerBatch,
+                "max_detour_km", opCfg.maxDetourKm,
+                "max_bag_dwell_minutes", opCfg.maxBagDwellMinutes,
+                "window_duration_minutes", opCfg.windowDurationMinutes
+        );
+        return restClient.post()
+                .uri(optimizerBaseUrl + "/compare-baseline")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class);
     }
 
     private String formatMin(int m) {

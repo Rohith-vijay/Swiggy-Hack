@@ -113,12 +113,22 @@ public class BatchController {
             @RequestParam(required = false) Integer riderCapacity,
             @RequestParam(required = false) Double maxDetourKm
     ) {
-        return orchestratorService.runOptimization(solverMode, riderCapacity, maxDetourKm);
+        OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            return orchestratorService.runOptimization(solverMode, riderCapacity, maxDetourKm);
+        } finally {
+            OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 
     @PostMapping("/{id}/status")
     public Batch updateStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
-        String status = body.getOrDefault("status", "AT_CAMPUS_GATE");
-        return orchestratorService.advanceBatchStatus(id, status);
+        OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            String status = body.getOrDefault("status", "AT_CAMPUS_GATE");
+            return orchestratorService.advanceBatchStatus(id, status);
+        } finally {
+            OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 }

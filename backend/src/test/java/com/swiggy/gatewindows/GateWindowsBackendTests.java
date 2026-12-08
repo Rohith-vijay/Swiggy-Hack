@@ -126,4 +126,35 @@ class GateWindowsBackendTests {
         assertTrue(orderRepository.count() > 10);
         assertTrue(((Number) state.get("totalBatches")).longValue() >= 3);
     }
+
+    @Test
+    void customerCanModifyDeliveryWindowOrSwitchToAsapBeforePickup() {
+        demoSeeder.resetDemoState();
+        OrderService.CreateOrderRequest req = new OrderService.CreateOrderRequest();
+        req.clientRequestId = "WIN-MOD-001";
+        req.studentId = "STU-ROHITH";
+        req.studentName = "Rohith";
+        req.restaurantId = "REST-A";
+        req.deliveryMode = "GATE_WINDOW";
+        req.gateId = "GATE-KL-MAIN";
+        req.windowId = "WIN-2030-2045";
+        req.userConfirmed = true;
+        req.autoOptimize = false;
+        OrderService.CreateOrderItem item = new OrderService.CreateOrderItem();
+        item.menuItemId = "ITEM-A1";
+        item.itemName = "Biryani";
+        item.quantity = 1;
+        item.unitPriceInr = 260;
+        req.items = List.of(item);
+
+        CustomerOrder placed = orderService.placeOrder(req);
+        CustomerOrder moved = orderService.modifyOrderWindow(placed.getId(), "GATE_WINDOW", "GATE-KL-NORTH", "WIN-2100-2115");
+        assertEquals("GATE-KL-NORTH", moved.getGateId());
+        assertEquals("WIN-2100-2115", moved.getWindowId());
+
+        CustomerOrder asap = orderService.modifyOrderWindow(placed.getId(), "ASAP", null, null);
+        assertEquals("ASAP", asap.getDeliveryMode());
+        assertNull(asap.getWindowId());
+        assertEquals(0.0, asap.getStudentDiscountInr());
+    }
 }

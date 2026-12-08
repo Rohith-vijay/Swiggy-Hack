@@ -114,3 +114,161 @@ def test_placed_at_minute_and_thermal_dwell_guardrail():
     assert all(b.bag_dwell_minutes <= 10 for b in res.batches if len(b.order_ids) > 1)
     assert any(s.reason_code == "THERMAL_DWELL_LIMIT" for s in res.split_explanations)
 
+
+def test_empty_riders_and_gate_mismatch_handled_safely():
+    req = kl_university_demo_request()
+    req.riders = []
+    res = optimize_gate_windows(req)
+    assert len(res.batches) == 0
+    assert res.metrics.unfeasible_orders == 4
+    assert all(u.reason_code == "NO_RIDERS_AVAILABLE" for u in res.unfeasible_orders)
+
+    req2 = kl_university_demo_request()
+    req2.orders[3].gate_id = "GATE-OTHER"
+    res2 = optimize_gate_windows(req2)
+    assert any(u.order_id == "ORD-KL-104" and u.reason_code == "GATE_MISMATCH" for u in res2.unfeasible_orders)
+
+
+def test_multi_trip_single_rider_advances_dispatch_without_overlap():
+    req = kl_university_demo_request()
+    # Keep only 1 rider across two non-overlapping windows (30..45 and 60..75)
+    req.riders = [req.riders[0]]
+    req.orders[2].window_id = "WIN-2100-2115"
+    req.orders[2].window_label = "9:00 PM–9:15 PM"
+    req.orders[2].window_start_minute = 60
+    req.orders[2].window_end_minute = 75
+    res = optimize_gate_windows(req)
+    assert len(res.batches) >= 2
+    # Subsequent batches reusing the single rider start at or after previous gate completion
+    for i in range(1, len(res.batches)):
+        assert res.batches[i].dispatch_minute >= res.batches[0].expected_gate_arrival_minute
+
+
+def test_baseline_comparison_modes_and_fastapi_endpoints():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    r_opt = client.post("/optimize", json=kl_university_demo_request().model_dump())
+    assert r_opt.status_code == 200
+    assert r_opt.json()["metrics"]["coordinated_orders"] == 3
+
+    for scen in ["LOW_DEMAND", "NORMAL", "PEAK_SURGE", "RESTAURANT_DELAY", "RIDER_SHORTAGE", "TRAFFIC_DISRUPTION"]:
+        r_cmp = client.post("/compare-baseline", json={"scenario": scen})
+        assert r_cmp.status_code == 200
+        data = r_cmp.json()
+        assert data["scenario"] == scen
+        assert data["mode_a_existing_batching"]["total_orders"] == data["mode_b_gate_windows"]["total_orders"]
+        assert len(data["honest_tradeoffs"]) >= 1
+
+
+def test_huddle_pool_assignment_minimum_fallback_and_back_scheduling():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.models import GateInput, HuddleOrderInput, PoolAssignmentRequest, RiderInput
+
+    client = TestClient(app)
+    gate = GateInput(id="GATE-2", name="Hostel Gate 2", latitude=16.4419, longitude=80.6226)
+    riders = [
+        RiderInput(rider_id="R-1", name="Arjun", start_lat=16.4580, start_lng=80.6130, capacity=4),
+        RiderInput(rider_id="R-2", name="Karthik", start_lat=16.4510, start_lng=80.6180, capacity=4),
+    ]
+
+    # 1. Below minimum pool (2 members < 3) => FALLBACK to solo delivery
+    low_req = PoolAssignmentRequest(
+        window_id="HUD-FALLBACK",
+        window_label="9:00 PM–9:15 PM",
+        window_start_minute=60,
+        window_end_minute=75,
+        cutoff_minute=20,
+        min_pool_size=3,
+        gate=gate,
+        riders=riders,
+        orders=[
+            HuddleOrderInput(
+                order_id="O1", member_id="M1", member_name="Asha",
+                restaurant_id="REST-A", restaurant_name="Royal Spice",
+                restaurant_lat=16.4565, restaurant_lng=80.6140, prep_time_minutes=15
+            ),
+            HuddleOrderInput(
+                order_id="O2", member_id="M2", member_name="Bala",
+                restaurant_id="REST-A", restaurant_name="Royal Spice",
+                restaurant_lat=16.4565, restaurant_lng=80.6140, prep_time_minutes=15
+            ),
+        ],
+    )
+    res_low = client.post("/assign-pools", json=low_req.model_dump())
+    assert res_low.status_code == 200
+    assert res_low.json()["status"] == "FALLBACK"
+    assert res_low.json()["runs"] == []
+
+    # 2. Multi-member + two restaurants (DoubleDash style) with capacity & food age limit
+    orders = [
+        HuddleOrderInput(order_id="O1", member_id="M1", member_name="Rohith", restaurant_id="REST-A", restaurant_name="Royal Spice", restaurant_lat=16.4565, restaurant_lng=80.6140, prep_time_minutes=14, item_count=1),
+        HuddleOrderInput(order_id="O2", member_id="M2", member_name="Mobina", restaurant_id="REST-A", restaurant_name="Royal Spice", restaurant_lat=16.4565, restaurant_lng=80.6140, prep_time_minutes=14, item_count=1),
+        HuddleOrderInput(order_id="O3", member_id="M3", member_name="Sneha", restaurant_id="REST-A", restaurant_name="Royal Spice", restaurant_lat=16.4565, restaurant_lng=80.6140, prep_time_minutes=14, item_count=1),
+        HuddleOrderInput(order_id="O4", member_id="M4", member_name="Meghana", restaurant_id="REST-B", restaurant_name="Crust & Fire", restaurant_lat=16.4518, restaurant_lng=80.6175, prep_time_minutes=16, item_count=2),
+    ]
+    full_req = PoolAssignmentRequest(
+        window_id="HUD-2100",
+        window_label="9:00 PM–9:15 PM",
+        window_start_minute=60,
+        window_end_minute=75,
+        cutoff_minute=20,
+        min_pool_size=3,
+        max_orders_per_run=4,
+        max_food_age_minutes=20,
+        gate=gate,
+        riders=riders,
+        orders=orders,
+    )
+    r_ok = client.post("/assign-pools", json=full_req.model_dump())
+    assert r_ok.status_code == 200
+    body = r_ok.json()
+    assert body["status"] == "OPTIMISED"
+    assert body["trips_saved"] >= 2
+    assert body["total_rider_payout_inr"] > 0
+    for run in body["runs"]:
+        assert run["max_food_age_minutes"] <= 20
+        assert 60 <= run["gate_arrival_minute"] <= 75
+        for cs in run["cook_schedules"]:
+            assert cs["start_cooking_minute"] < cs["pickup_arrival_minute"]
+
+    # 3. Capacity split when max_orders_per_run=2 forces 2 runs across 4 orders
+    cap_req = full_req.model_copy(update={"max_orders_per_run": 2})
+    r_cap = client.post("/assign-pools", json=cap_req.model_dump())
+    assert r_cap.status_code == 200
+    assert len(r_cap.json()["runs"]) >= 2
+
+
+def test_huddle_grouping_uses_ortools_and_counts_solo_trips_per_member():
+    from app.models import GateInput, HuddleOrderInput, PoolAssignmentRequest, RiderInput
+    from app.routing.pool_assigner import assign_cutoff_pools
+
+    def order(i, member, rest, lat, lng, load=1):
+        return HuddleOrderInput(
+            order_id=f"O{i}", member_id=member, member_name=member, restaurant_id=rest,
+            restaurant_name=rest, restaurant_lat=lat, restaurant_lng=lng,
+            prep_time_minutes=14, unit_load=load, item_count=load,
+        )
+
+    # 8 students at 2 nearby restaurants; one student orders two dishes from the same kitchen.
+    orders = [order(i, f"M{i}", "REST-A", 16.4565, 80.6140) for i in range(5)]
+    orders += [order(i, f"M{i}", "REST-B", 16.4518, 80.6175) for i in range(5, 8)]
+    orders.append(order(8, "M0", "REST-A", 16.4565, 80.6140))
+    req = PoolAssignmentRequest(
+        window_id="HUD-8", window_label="9:00 PM", window_start_minute=60, window_end_minute=75,
+        cutoff_minute=20, gate=GateInput(id="G2", name="Gate 2", latitude=16.4419, longitude=80.6226),
+        orders=orders,
+        riders=[RiderInput(rider_id="R1", name="Ravi", start_lat=16.45, start_lng=80.62, capacity=10)],
+        max_orders_per_run=10,
+    )
+    res = assign_cutoff_pools(req)
+
+    assert res.solver == "OR_TOOLS"
+    assert res.trips_before == 8
+    assert res.trips_after == 1
+    assert res.total_rider_payout_inr == 2 * 20 + 15 + 9 * 4
+    assert res.runs[0].max_food_age_minutes <= 20
+    assert sorted(res.runs[0].order_ids) == sorted(o.order_id for o in orders)
+

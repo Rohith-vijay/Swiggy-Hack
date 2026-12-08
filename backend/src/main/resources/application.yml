@@ -1,5 +1,7 @@
 server:
   port: 8080
+  # Loopback only: the API has no authentication and can hold a Swiggy token.
+  address: 127.0.0.1
 
 spring:
   application:
@@ -13,9 +15,14 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+    defer-datasource-initialization: true
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-upgrade.sql
   h2:
     console:
       enabled: true
@@ -28,3 +35,9 @@ gatewindows:
     auth-base: https://mcp.swiggy.com
     redirect-uri: ${SWIGGY_MCP_REDIRECT_URI:http://localhost:8080/api/mcp/oauth/callback}
     default-token: ${SWIGGY_MCP_TOKEN:}
+    # Real order placement is off. The demo is dry-run only.
+    allow-live-orders: false
+  huddle:
+    # Placeholder that cannot receive money. Set your own host's UPI ID to test a real payment.
+    host-vpa: ${HUDDLE_HOST_VPA:demo-host@invalid}
+    host-name: ${HUDDLE_HOST_NAME:Demo Host}

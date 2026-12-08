@@ -10,6 +10,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -23,14 +24,17 @@ public class SwiggyMcpClient {
     private final ObjectMapper objectMapper;
     private final SwiggyOAuthService oauthService;
     private final String foodEndpoint;
+    private final boolean allowLiveOrders;
     private final AtomicLong rpcId = new AtomicLong(1);
 
     public SwiggyMcpClient(
             RestClient.Builder builder,
             ObjectMapper objectMapper,
             SwiggyOAuthService oauthService,
-            @Value("${gatewindows.swiggy-mcp.food-endpoint:https://mcp.swiggy.com/food}") String foodEndpoint
+            @Value("${gatewindows.swiggy-mcp.food-endpoint:https://mcp.swiggy.com/food}") String foodEndpoint,
+            @Value("${gatewindows.swiggy-mcp.allow-live-orders:false}") boolean allowLiveOrders
     ) {
+        this.allowLiveOrders = allowLiveOrders;
         this.restClient = builder.build();
         this.objectMapper = objectMapper;
         this.oauthService = oauthService;
@@ -50,7 +54,18 @@ public class SwiggyMcpClient {
         return sendJsonRpc("tools/list", Map.of());
     }
 
+    /** Tools that spend money or commit an order. Refused unless live orders are switched on. */
+    private static final Set<String> ORDERING_TOOLS = Set.of("place_food_order", "confirm_order");
+
+    public boolean isLiveOrderingAllowed() {
+        return allowLiveOrders;
+    }
+
     public JsonNode callTool(String toolName, Map<String, Object> arguments) {
+        if (!allowLiveOrders && ORDERING_TOOLS.contains(toolName)) {
+            throw new SwiggyMcpException("LIVE_ORDERS_DISABLED",
+                    "Dry run: " + toolName + " is disabled, so no real order can be placed.", 403);
+        }
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("name", toolName);
         params.put("arguments", arguments != null ? arguments : Map.of());
@@ -94,7 +109,7 @@ public class SwiggyMcpClient {
                     .retrieve()
                     .body(String.class);
 
-            JsonNode root = objectMapper.readTree(raw);
+            JsonNode root = objectMapper.readTree(unwrapEventStream(raw));
             if (root.has("error") && !root.get("error").isNull()) {
                 JsonNode err = root.get("error");
                 int code = err.path("code").asInt(-32603);
@@ -110,6 +125,17 @@ public class SwiggyMcpClient {
             throw new SwiggyMcpException("SWIGGY_MCP_TRANSPORT_ERROR",
                     "Failed calling Swiggy MCP (" + foodEndpoint + "): " + e.getMessage(), 502);
         }
+    }
+
+    /** Streamable HTTP may answer as server-sent events; keep only the JSON data lines. */
+    private String unwrapEventStream(String raw) {
+        if (raw == null || !(raw.startsWith("event:") || raw.startsWith("data:"))) {
+            return raw;
+        }
+        return raw.lines()
+                .filter(l -> l.startsWith("data:"))
+                .map(l -> l.substring(5).trim())
+                .reduce("", (a, b) -> b);
     }
 
     /**

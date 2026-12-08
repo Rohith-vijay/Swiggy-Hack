@@ -157,7 +157,7 @@ export default function CampusRouteMap({
           <span>🛵</span> Live Interpolated Rider Telemetry
         </span>
         <span className="ml-auto text-[11px] text-slate-400">
-          KL University Vaddeswaram Corridor (Simulated Telemetry)
+          Vaddeswaram Campus Corridor (Gate-Permitted Pilot Telemetry)
         </span>
       </div>
     </div>

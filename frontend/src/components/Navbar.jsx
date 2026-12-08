@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { Compass, Smartphone, Truck, BarChart3, Plug, Bell, ShieldCheck } from 'lucide-react';
+import { Compass, MessageSquare, Smartphone, Truck, BarChart3, Plug, Bell, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export default function Navbar() {
@@ -19,29 +19,33 @@ export default function Navbar() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5">
         <Link to="/" className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FC8019] to-orange-600 text-white font-extrabold shadow-sm">
-            GW
+            HW
           </div>
           <div>
             <div className="flex items-center gap-2">
               <span className="font-display text-base font-extrabold tracking-tight text-slate-900">
-                Gate Windows
+                Swiggy Huddle Windows
               </span>
               <span className="hidden sm:inline-block rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-orange-700 border border-orange-200">
-                Swiggy Food for Thought 2.0
+                Prototype
               </span>
             </div>
-            <p className="text-[11px] text-slate-500">AI Campus Delivery Coordination Layer</p>
+            <p className="text-[11px] text-slate-500">Shared Hostel Delivery Windows • Food for Thought 2.0</p>
           </div>
         </Link>
 
         <nav className="flex flex-wrap items-center gap-1">
           <NavLink to="/" end className={navItemClass}>
             <Compass className="h-4 w-4" />
-            <span>Overview</span>
+            <span>Demo Story</span>
+          </NavLink>
+          <NavLink to="/chat" className={navItemClass}>
+            <MessageSquare className="h-4 w-4" />
+            <span>Group Chat</span>
           </NavLink>
           <NavLink to="/student" className={navItemClass}>
             <Smartphone className="h-4 w-4" />
-            <span>Student App</span>
+            <span>Student Web</span>
             {itemCount > 0 && (
               <span className="ml-0.5 rounded-full bg-slate-900 px-1.5 py-0.2 text-[10px] text-white">
                 {itemCount}
@@ -50,11 +54,11 @@ export default function Navbar() {
           </NavLink>
           <NavLink to="/ops" className={navItemClass}>
             <Truck className="h-4 w-4" />
-            <span>Operations</span>
+            <span>Ops &amp; Map</span>
           </NavLink>
           <NavLink to="/business" className={navItemClass}>
             <BarChart3 className="h-4 w-4" />
-            <span>Business Impact</span>
+            <span>Economics</span>
           </NavLink>
           <NavLink to="/mcp" className={navItemClass}>
             <Plug className="h-4 w-4" />
@@ -70,10 +74,10 @@ export default function Navbar() {
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-amber-50 text-amber-800 border-amber-200'
             }`}
-            title="Configure Swiggy MCP OAuth 2.1 PKCE"
+            title="Whether a Swiggy account is connected. Each screen labels its own data."
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">{mcpStatus.connected ? 'Swiggy MCP Live' : 'Demo Simulation'}</span>
+            <span className="hidden md:inline">{mcpStatus.connected ? 'Swiggy connected' : 'Swiggy not connected'}</span>
           </Link>
 
           <Link

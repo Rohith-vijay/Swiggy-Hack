@@ -78,8 +78,8 @@ public class DemoSeeder implements CommandLineRunner {
     public void seedReferenceData() {
         campusRepository.save(new Campus(
                 "CAMPUS-KLU",
-                "KL University (Vaddeswaram)",
-                "Guntur / Vijayawada",
+                "Campus Perimeter Hub (Gate-Permitted Pilot Model)",
+                "Amaravati / Vijayawada Region",
                 "Andhra Pradesh",
                 16.4419,
                 80.6226,
@@ -87,17 +87,17 @@ public class DemoSeeder implements CommandLineRunner {
         ));
 
         gateRepository.saveAll(List.of(
-                new CampusGate("GATE-KL-MAIN", "CAMPUS-KLU", "KL University Main Gate", "MAIN", 16.4419, 80.6226, "Collect at Security Bay #2 near Main Archway"),
-                new CampusGate("GATE-KL-NORTH", "CAMPUS-KLU", "Hostel North Gate", "NORTH", 16.4442, 80.6208, "Boys Hostel Block C Turnstile Bay"),
-                new CampusGate("GATE-KL-GIRLS", "CAMPUS-KLU", "Girls Hostel Gate", "GIRLS", 16.4404, 80.6254, "Himalaya Hostel Security Desk (Curfew 9:30 PM)"),
-                new CampusGate("GATE-KL-SOUTH", "CAMPUS-KLU", "South Academic Gate", "SOUTH", 16.4392, 80.6215, "R&D Block Gate Dropoff Zone")
+                new CampusGate("GATE-KL-MAIN", "CAMPUS-KLU", "Main Archway Security Gate", "MAIN", 16.4419, 80.6226, "Collect at Security Bay #2 near Main Archway (Verified Gate-Delivery Model)"),
+                new CampusGate("GATE-KL-NORTH", "CAMPUS-KLU", "Hostel North Gate", "NORTH", 16.4442, 80.6208, "Boys Hostel Turnstile Dropoff Bay"),
+                new CampusGate("GATE-KL-GIRLS", "CAMPUS-KLU", "Ladies Hostel Gate", "GIRLS", 16.4404, 80.6254, "Hostel Security Desk (Pre-Curfew Dropoff Zone)"),
+                new CampusGate("GATE-KL-SOUTH", "CAMPUS-KLU", "South Academic Gate", "SOUTH", 16.4392, 80.6215, "R&D Academic Block Perimeter Dropoff")
         ));
 
         restrictionRepository.saveAll(List.of(
                 new CampusDeliveryRestriction("RESTR-1", "CAMPUS-KLU", null, "NO_VEHICLE_ENTRY", "00:00", "23:59",
-                        "External delivery riders are restricted to campus perimeter gates; doorstep hostel dropoff is prohibited."),
+                        "Simulated gate-permitted university model (pattern verified at VIT-AP, SRM-AP, IITs & BITS where outside riders stop at perimeter gates). Note: KL University bans outside delivery completely."),
                 new CampusDeliveryRestriction("RESTR-2", "CAMPUS-KLU", "GATE-KL-GIRLS", "HOSTEL_CURFEW", "21:30", "06:00",
-                        "Girls hostel gate closes at 9:30 PM. Gate Windows ensures predictable arrival before curfew.")
+                        "Hostel curfew gates enforce evening lockouts. Customer-selected windows provide predictable pre-curfew dropoffs.")
         ));
 
         studentRepository.saveAll(List.of(
@@ -136,24 +136,35 @@ public class DemoSeeder implements CommandLineRunner {
                 new MenuItemEntity("ITEM-A1", "REST-A", "Hyderabadi Chicken Dum Biryani", "Biryani Specials", "Slow-cooked aromatic basmati rice with spiced chicken & raita", 260, false, true),
                 new MenuItemEntity("ITEM-A2", "REST-A", "Paneer Subz Dum Biryani", "Biryani Specials", "Fragrant saffron biryani with grilled malai paneer", 230, true, false),
                 new MenuItemEntity("ITEM-A3", "REST-A", "Double Masala Mirchi Ka Salan", "Sides", "Rich peanut-sesame gravy accompaniment", 75, true, false),
+                new MenuItemEntity("ITEM-A4", "REST-A", "Chicken 65", "Starters", "Deep-fried spicy chicken with curry leaves", 190, false, false),
+                new MenuItemEntity("ITEM-A5", "REST-A", "Apricot Delight", "Desserts", "Hyderabadi apricot dessert with cream", 110, true, false),
+                new MenuItemEntity("ITEM-A6", "REST-A", "Coke 300ml", "Drinks", "Chilled soft drink", 40, true, false),
 
                 new MenuItemEntity("ITEM-B1", "REST-B", "Farmhouse Wood-Fired Pizza", "Artisan Pizzas", "Fresh mozzarella, bell peppers, mushrooms & basil", 290, true, true),
                 new MenuItemEntity("ITEM-B2", "REST-B", "Peri-Peri Chicken Pizza", "Artisan Pizzas", "Charred peri-peri chicken, jalapeños & smoked cheese", 330, false, false),
                 new MenuItemEntity("ITEM-B3", "REST-B", "Cheesy Garlic Breadsticks", "Sides", "Baked herb butter sticks with marinara dip", 130, true, false),
+                new MenuItemEntity("ITEM-B4", "REST-B", "Creamy Alfredo Pasta", "Pasta", "Penne in white sauce with herbs", 240, true, false),
+                new MenuItemEntity("ITEM-B5", "REST-B", "Choco Lava Cake", "Desserts", "Warm cake with a molten centre", 110, true, false),
 
                 new MenuItemEntity("ITEM-C1", "REST-C", "Schezwan Hakka Noodles", "Wok Noodles", "Wok-tossed noodles with crisp veggies & smoky chili garlic", 210, true, true),
                 new MenuItemEntity("ITEM-C2", "REST-C", "Chicken Burnt Garlic Noodles", "Wok Noodles", "Classic street-style wok noodles with roasted garlic", 240, false, false),
                 new MenuItemEntity("ITEM-C3", "REST-C", "Crispy Veg Manchurian", "Starters", "Crispy vegetable dumplings in tangy soy-ginger glaze", 180, true, false),
+                new MenuItemEntity("ITEM-C4", "REST-C", "Veg Fried Rice", "Rice", "Wok-tossed rice with spring onion", 190, true, false),
 
                 new MenuItemEntity("ITEM-D1", "REST-D", "Crispy Smash Burger Combo", "Burgers", "Double-seared patty, cheddar melt, seasoned fries", 230, false, true),
                 new MenuItemEntity("ITEM-D2", "REST-D", "Aloo Crunch Herb Burger", "Burgers", "Spiced potato patty with chipotle mayo & lettuce", 175, true, false),
                 new MenuItemEntity("ITEM-D3", "REST-D", "Belgian Chocolate Shake", "Beverages", "Thick chilled cocoa shake (300ml)", 140, true, false),
+                new MenuItemEntity("ITEM-D4", "REST-D", "Crispy Chicken Burger", "Burgers", "Fried chicken fillet with slaw", 210, false, false),
 
                 new MenuItemEntity("ITEM-E1", "REST-E", "Guntur Karam Ghee Dosa", "Tiffins", "Crisp dosa roasted in cow ghee with spicy karam", 140, true, true),
                 new MenuItemEntity("ITEM-E2", "REST-E", "Mini Andhra Meals Box", "Bowls", "Rice, pappu, sambar, fry & curd", 190, true, false),
+                new MenuItemEntity("ITEM-E3", "REST-E", "Idli Vada Plate", "Tiffins", "Two idli, one vada, sambar and chutney", 110, true, false),
+                new MenuItemEntity("ITEM-E4", "REST-E", "Filter Coffee", "Drinks", "South Indian filter coffee", 60, true, false),
 
                 new MenuItemEntity("ITEM-F1", "REST-F", "Double Egg Chicken Kathi Roll", "Rolls", "Flaky paratha stuffed with tikka chicken & mint chutney", 160, false, true),
                 new MenuItemEntity("ITEM-F2", "REST-F", "Paneer Tikka Roll", "Rolls", "Smoky tandoori paneer wrapped in roomali", 145, true, false),
+                new MenuItemEntity("ITEM-F3", "REST-F", "Egg Maggi", "Snacks", "Masala noodles topped with egg", 90, false, false),
+                new MenuItemEntity("ITEM-F4", "REST-F", "Masala Chai", "Drinks", "Two cups in a flask", 70, true, false),
 
                 new MenuItemEntity("ITEM-G1", "REST-G", "Natukodi Pulav Box", "Andhra Specials", "Spiced country chicken pulav with gongura", 275, false, true),
                 new MenuItemEntity("ITEM-G2", "REST-G", "Gutti Vankaya Rice Bowl", "Bowls", "Stuffed brinjal curry served over ghee rice", 195, true, false),

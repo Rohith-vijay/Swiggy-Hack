@@ -93,18 +93,33 @@ public class CampusAndWindowController {
                     .filter(o -> gateId.equals(o.getGateId()) && w.getId().equals(o.getWindowId()))
                     .count();
             boolean feasible = (nowMin + estPrepPlusTravel) <= w.getEndMinuteOffset();
+            int maxOrders = cap != null ? cap.getMaxOrders() : 20;
+            int remaining = Math.max(0, maxOrders - (int) compatibleCount);
+            if (remaining == 0) {
+                feasible = false;
+            }
+            String demandLevel = compatibleCount >= 4 ? "HIGH" : (compatibleCount >= 1 ? "BUILDING" : "QUIET");
+            int slackMinutes = w.getEndMinuteOffset() - (nowMin + estPrepPlusTravel);
+            String confidence = !feasible ? "UNAVAILABLE" : (slackMinutes >= 10 ? "HIGH" : "MODERATE");
+            boolean recommended = feasible && compatibleCount >= 1 && slackMinutes >= 8;
 
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", w.getId());
             row.put("label", w.getLabel());
             row.put("startMinuteOffset", w.getStartMinuteOffset());
             row.put("endMinuteOffset", w.getEndMinuteOffset());
-            row.put("maxOrders", cap != null ? cap.getMaxOrders() : 20);
+            row.put("maxOrders", maxOrders);
+            row.put("slotsRemaining", remaining);
             row.put("bookedOrders", compatibleCount);
             row.put("compatibleActiveOrders", compatibleCount);
             row.put("feasibleForSelection", feasible);
+            row.put("coordinationEligible", compatibleCount >= 1);
+            row.put("demandLevel", demandLevel);
+            row.put("confidence", confidence);
+            row.put("recommended", recommended);
             row.put("potentialDiscountInr", compatibleCount >= 1 ? 4.0 : 0.0);
             row.put("estimatedReadyArrivalMinutes", estPrepPlusTravel);
+            row.put("estimatedDeliveryRangeStr", feasible ? w.getLabel() + " (" + confidence.toLowerCase() + " confidence)" : "Closed for prep/cutoff");
             result.add(row);
         }
         return result;

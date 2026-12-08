@@ -1,4 +1,6 @@
 # Gate Windows — AI-Powered Campus Delivery Coordination Platform
+
+> **Current idea: Swiggy Huddle Windows**, built on top of this platform. Start with [DEMO.md](DEMO.md). The text below describes the earlier Gate Windows layer.
 **Swiggy Food for Thought 2.0 (2026–27)**
 
 > An intelligent coordination layer proposing a more efficient way to deliver **independent** food orders to restricted college campuses, demonstrated around KL University (Vaddeswaram).
@@ -58,7 +60,7 @@ From the project root:
 ```powershell
 # 1. Start Python OR-Tools VRPTW Optimizer (:8001)
 cd optimizer
-uvicorn app.main:app --host 0.0.0.0 --port 8001
+uvicorn app.main:app --host 127.0.0.1 --port 8001
 
 # 2. Start Spring Boot Backend (:8080)
 cd backend
@@ -94,9 +96,6 @@ cd frontend && npm run build
 
 ---
 
-## 5. Five-Minute Hackathon Demonstration Script
-1. **0:00–1:00 — Problem & Proposal (`/`)**: Frame the KL University campus gate restriction problem hypotheses and why shared carts fail (students want different cuisines at different times).
-2. **1:00–2:15 — Student App (`/student`)**: Show Rohith browsing Restaurant A (Biryani), comparing **ASAP (₹45)** vs **Gate Windows (₹41 when coordinated)**, picking **KL University Main Gate** and **8:30–8:45 PM**, and inspecting the explicit confirmation screen.
-3. **2:15–3:30 — Operations & OR-Tools VRPTW (`/ops` & `/ops/batches/BATCH-1`)**: Click **Run KL 4-Student Demo**. Highlight **Batch 1** (`Restaurant A → Restaurant B → Restaurant C → KL University Main Gate` for Rohith, Mobina, Sneha) and **Batch 2** (`Restaurant D → KL Main Gate` for Meghana) with the explicit `EXCESSIVE_DETOUR` split explanation. Trigger **Simulate Gate Arrival** and show the notification in Student App. Run a live stress test (`Rider Capacity = 2` or `Delay Rest. C`).
-4. **3:30–4:15 — Swiggy MCP Boundary (`/mcp`)**: Show the real Streamable HTTP + OAuth 2.1 PKCE implementation and transparent separation of real MCP tools vs simulated dispatch.
-5. **4:15–5:00 — Business Case (`/business`)**: Walk through the 10,000-student campus model (4,800 coordinated orders, ₹9/order savings split ₹4/₹2/₹3, Low/Base/High scenarios, zero double-counting) and adjust sliders live for Q&A.
+## 5. Demonstration Script
+
+The full step-by-step demo, covering Huddle Windows and the Gate Windows layer above, is in [DEMO.md](DEMO.md).

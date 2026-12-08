@@ -49,7 +49,27 @@ public class OrderController {
 
     @PostMapping("/orders")
     public CustomerOrder placeOrder(@RequestBody OrderService.CreateOrderRequest request) {
-        return orderService.placeOrder(request);
+        com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            return orderService.placeOrder(request);
+        } finally {
+            com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
+    }
+
+    @PatchMapping("/orders/{id}/window")
+    public CustomerOrder modifyOrderWindow(@PathVariable String id, @RequestBody Map<String, String> body) {
+        com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            return orderService.modifyOrderWindow(
+                    id,
+                    body.get("deliveryMode"),
+                    body.get("gateId"),
+                    body.get("windowId")
+            );
+        } finally {
+            com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 
     @GetMapping("/notifications")

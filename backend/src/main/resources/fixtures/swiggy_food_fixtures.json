@@ -1,0 +1,8 @@
+{
+  "dataSource": "SAMPLE_FIXTURE",
+  "note": "Illustrative carts, not a fee audit. The platform fee is Swiggy's published Rs 17.58 (March 2026). The delivery fee is an assumption; taxes and packaging are left out.",
+  "sampleCarts": [
+    { "label": "Small student cart", "itemTotalInr": 150, "assumedDeliveryFeeInr": 45, "platformFeeInr": 17.58 },
+    { "label": "Larger cart", "itemTotalInr": 600, "assumedDeliveryFeeInr": 45, "platformFeeInr": 17.58 }
+  ]
+}

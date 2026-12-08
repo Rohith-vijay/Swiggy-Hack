@@ -357,8 +357,10 @@ def _split_by_capacity_and_feasibility(
     extra_splits: List[SplitExplanation] = []
     pool = list(riders)
 
-    # First split by max rider capacity if cluster total load exceeds largest available rider capacity
-    max_cap = max((r.capacity for r in pool), default=3)
+    # First split by effective capacity of the available pool (bounded by min if heterogeneous)
+    total_cluster_load = sum(o.unit_load for o in cluster)
+    eligible_caps = [r.capacity for r in pool if r.capacity >= total_cluster_load]
+    max_cap = max(eligible_caps) if eligible_caps else max((r.capacity for r in pool), default=3)
     capacity_chunks: List[List[OrderInput]] = []
     current_chunk: List[OrderInput] = []
     current_load = 0
@@ -394,6 +396,35 @@ def _split_by_capacity_and_feasibility(
         if rider in pool and len(pool) > 1:
             pool.remove(rider)
 
+        # Enforce actual assigned rider capacity if heterogeneous pool assigned smaller rider
+        chunk_load = sum(o.unit_load for o in chunk)
+        if chunk_load > rider.capacity and len(chunk) > 1:
+            trimmed: List[OrderInput] = []
+            overflow: List[OrderInput] = []
+            acc_load = 0
+            for co in chunk:
+                if acc_load + co.unit_load <= rider.capacity or not trimmed:
+                    trimmed.append(co)
+                    acc_load += co.unit_load
+                else:
+                    overflow.append(co)
+            chunk = trimmed
+            for ov in overflow:
+                r_ov = _pick_best_rider([ov], pool if pool else riders, config)
+                extra_splits.append(
+                    SplitExplanation(
+                        order_id=ov.order_id,
+                        student_name=ov.student_name,
+                        restaurant_name=ov.restaurant_name,
+                        reason_code="CAPACITY_LIMIT",
+                        explanation=(
+                            f"Assigned rider {rider.name} capacity ({rider.capacity}) reached; "
+                            f"{ov.student_name}'s order routed with {r_ov.name}."
+                        ),
+                    )
+                )
+                results.append(([ov], r_ov, "FALLBACK_HEURISTIC" if config.solver_mode == "fallback" else "OR_TOOLS_VRPTW", 1.0))
+
         ordered: Optional[List[OrderInput]] = None
         solver_used = "FALLBACK_HEURISTIC"
         obj_score = 0.0
@@ -419,14 +450,19 @@ def _split_by_capacity_and_feasibility(
             or bag_dwell > config.max_bag_dwell_minutes
         ):
             # Split off the last or offending order to preserve feasibility of the rest
+            if rider not in pool:
+                pool.append(rider)
             for split_idx in range(len(ordered) - 1, 0, -1):
                 head = ordered[:split_idx]
                 tail = ordered[split_idx:]
-                h_stops, _, _, hw, ha = _simulate_route(head, gate, rider, config)
+                head_rider = _pick_best_rider(head, pool if pool else riders, config)
+                h_stops, _, _, hw, ha = _simulate_route(head, gate, head_rider, config)
                 _, h_end = common_window(head)
                 h_dwell = (ha - h_stops[1].departure_minute) if len(h_stops) >= 3 else 0
                 if ha <= h_end and hw <= config.max_rider_wait_minutes and h_dwell <= config.max_bag_dwell_minutes:
-                    results.append((head, rider, solver_used, obj_score))
+                    if head_rider in pool and len(pool) > 1:
+                        pool.remove(head_rider)
+                    results.append((head, head_rider, solver_used, obj_score))
                     for t_order in tail:
                         r2 = _pick_best_rider([t_order], pool if pool else riders, config)
                         if r2 in pool and len(pool) > 1:
@@ -469,17 +505,27 @@ def optimize_gate_windows(request: OptimizationRequest) -> OptimizationResponse:
     config = request.config
     gate = request.gate
 
-    if not request.orders:
+    if not request.orders or not request.riders:
+        unfeas = [
+            SplitExplanation(
+                order_id=o.order_id,
+                student_name=o.student_name,
+                restaurant_name=o.restaurant_name,
+                reason_code="NO_RIDERS_AVAILABLE",
+                explanation="No delivery partners available in pool for requested window.",
+            )
+            for o in (request.orders if not request.riders else [])
+        ]
         return OptimizationResponse(
             solver_engine="OR_TOOLS_VRPTW" if config.solver_mode != "fallback" else "FALLBACK_HEURISTIC",
             batches=[],
             split_explanations=[],
-            unfeasible_orders=[],
+            unfeasible_orders=unfeas,
             metrics=OptimizationMetrics(
-                total_orders=0,
+                total_orders=len(request.orders),
                 coordinated_orders=0,
                 solo_orders=0,
-                unfeasible_orders=0,
+                unfeasible_orders=len(unfeas),
                 total_batches=0,
                 multi_order_batches=0,
                 average_batch_size=0.0,
@@ -492,12 +538,30 @@ def optimize_gate_windows(request: OptimizationRequest) -> OptimizationResponse:
             ),
         )
 
-    feasible_orders, unfeasible_orders = evaluate_solo_feasibility(request.orders, gate, config)
+    gate_matched_orders: List[OrderInput] = []
+    gate_mismatch_unfeasible: List[SplitExplanation] = []
+    for o in request.orders:
+        if o.gate_id and o.gate_id != gate.id:
+            gate_mismatch_unfeasible.append(
+                SplitExplanation(
+                    order_id=o.order_id,
+                    student_name=o.student_name,
+                    restaurant_name=o.restaurant_name,
+                    reason_code="GATE_MISMATCH",
+                    explanation=f"Order destination {o.gate_id} does not match target hub {gate.id}.",
+                )
+            )
+        else:
+            gate_matched_orders.append(o)
+
+    feasible_orders, unfeasible_orders = evaluate_solo_feasibility(gate_matched_orders, gate, config)
+    unfeasible_orders = gate_mismatch_unfeasible + unfeasible_orders
     window_buckets = group_by_compatible_windows(feasible_orders)
 
     all_batches: List[BatchOutput] = []
     all_splits: List[SplitExplanation] = []
-    available_riders = list(request.riders)
+    # Clone riders so multi-trip availability times & positions update cleanly without mutating request
+    available_riders: List[RiderInput] = [r.model_copy() for r in request.riders]
 
     batch_counter = 1
     used_solvers = set()
@@ -533,12 +597,17 @@ def optimize_gate_windows(request: OptimizationRequest) -> OptimizationResponse:
 
             for ordered_orders, rider, solver_used, obj_score in solved_batches:
                 used_solvers.add(solver_used)
-                if rider in available_riders and len(available_riders) > 1:
-                    available_riders.remove(rider)
 
                 stops, total_dist, total_travel, total_wait, gate_arrival = _simulate_route(
                     ordered_orders, gate, rider, config
                 )
+                # Update rider availability after completing this batch so multi-trip never overlaps
+                for r_state in available_riders:
+                    if r_state.rider_id == rider.rider_id:
+                        r_state.available_from_minute = gate_arrival + gate.dropoff_dwell_minutes
+                        r_state.start_lat = gate.latitude
+                        r_state.start_lng = gate.longitude
+                        break
                 dispatch_min = stops[0].departure_minute if stops else 0
                 bag_dwell = (gate_arrival - stops[1].departure_minute) if len(stops) >= 3 else 0
                 win_start, win_end = common_window(ordered_orders)
@@ -635,11 +704,14 @@ def optimize_gate_windows(request: OptimizationRequest) -> OptimizationResponse:
     total_opt_cost = round(sum(b.optimized_fulfilment_cost_inr for b in all_batches), 2)
     total_sav = round(sum(b.estimated_savings_inr for b in all_batches), 2)
 
-    engine_label = (
-        "OR_TOOLS_VRPTW"
-        if "OR_TOOLS_VRPTW" in used_solvers
-        else ("FALLBACK_HEURISTIC" if used_solvers else "OR_TOOLS_VRPTW")
-    )
+    if used_solvers == {"OR_TOOLS_VRPTW"}:
+        engine_label = "OR_TOOLS_VRPTW"
+    elif used_solvers == {"FALLBACK_HEURISTIC"}:
+        engine_label = "FALLBACK_HEURISTIC"
+    elif used_solvers:
+        engine_label = "HYBRID_ORTOOLS_FALLBACK"
+    else:
+        engine_label = "OR_TOOLS_VRPTW"
 
     return OptimizationResponse(
         solver_engine=engine_label,

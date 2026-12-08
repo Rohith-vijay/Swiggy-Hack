@@ -23,7 +23,9 @@ public class McpController {
 
     @GetMapping("/status")
     public Map<String, Object> status() {
-        return oauthService.getStatus();
+        Map<String, Object> status = oauthService.getStatus();
+        status.put("liveOrdersEnabled", mcpClient.isLiveOrderingAllowed());
+        return status;
     }
 
     @GetMapping("/capabilities")
@@ -66,9 +68,18 @@ public class McpController {
         return mcpClient.listTools();
     }
 
+    private static final java.util.Set<String> CONSOLE_TOOLS = java.util.Set.of(
+            "get_addresses", "search_restaurants", "search_menu", "get_restaurant_menu",
+            "fetch_food_coupons", "get_food_cart", "get_food_orders", "get_food_order_details",
+            "get_food_delivery_status", "track_food_order", "get_payment_options");
+
     @PostMapping("/tools/call")
     public JsonNode callTool(@RequestBody Map<String, Object> body) {
         String name = String.valueOf(body.get("name"));
+        if (!CONSOLE_TOOLS.contains(name)) {
+            throw new SwiggyMcpClient.SwiggyMcpException("TOOL_NOT_ALLOWED",
+                    "The console only runs read-only Food tools. Not allowed: " + name, 403);
+        }
         @SuppressWarnings("unchecked")
         Map<String, Object> args = (Map<String, Object>) body.getOrDefault("arguments", Map.of());
         return mcpClient.callTool(name, args);

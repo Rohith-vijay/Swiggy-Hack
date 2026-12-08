@@ -35,25 +35,45 @@ public class SimulationController {
 
     @PostMapping("/tick")
     public Map<String, Object> tick(@RequestParam(defaultValue = "1") int minutes) {
-        Map<String, Object> res = simulationService.getState();
-        for (int i = 0; i < Math.min(minutes, 15); i++) {
-            res = simulationService.tickOneMinute();
+        com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            Map<String, Object> res = simulationService.getState();
+            for (int i = 0; i < Math.min(minutes, 15); i++) {
+                res = simulationService.tickOneMinute();
+            }
+            return res;
+        } finally {
+            com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.unlock();
         }
-        return res;
     }
 
     @PostMapping("/spawn-wave")
     public Map<String, Object> spawnWave() {
-        return simulationService.spawnManualWave();
+        com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            return simulationService.spawnManualWave();
+        } finally {
+            com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 
     @PostMapping("/kitchen-delay")
     public Map<String, Object> kitchenDelay() {
-        return simulationService.injectKitchenDelay();
+        com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            return simulationService.injectKitchenDelay();
+        } finally {
+            com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 
     @PostMapping("/reset")
     public Map<String, Object> reset() {
-        return simulationService.resetContinuousDemo();
+        com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            return simulationService.resetContinuousDemo();
+        } finally {
+            com.swiggy.gatewindows.batches.OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 }

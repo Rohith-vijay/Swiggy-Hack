@@ -28,6 +28,8 @@ export function AppProvider({ children }) {
   const [cart, setCart] = useState({
     restaurant: null,
     items: [],
+    secondRestaurant: null,
+    secondItems: [],
     deliveryMode: 'GATE_WINDOW',
     gateId: 'GATE-KL-MAIN',
     windowId: 'WIN-2030-2045',
@@ -84,30 +86,48 @@ export function AppProvider({ children }) {
 
   const addToCart = (restaurant, menuItem) => {
     setCart((prev) => {
-      const switchingRest = prev.restaurant && prev.restaurant.id !== restaurant.id;
-      const baseItems = switchingRest ? [] : [...prev.items];
-      const existing = baseItems.find((i) => i.menuItemId === menuItem.id);
-      if (existing) {
-        existing.quantity += 1;
-      } else {
-        baseItems.push({
-          menuItemId: menuItem.id,
-          itemName: menuItem.name,
-          unitPriceInr: menuItem.priceInr || menuItem.price || 199,
-          isVeg: menuItem.veg ?? menuItem.isVeg ?? true,
-          quantity: 1,
-        });
+      const toItem = () => ({
+        menuItemId: menuItem.id,
+        itemName: menuItem.name,
+        unitPriceInr: menuItem.priceInr || menuItem.price || 199,
+        isVeg: menuItem.veg ?? menuItem.isVeg ?? true,
+        quantity: 1,
+      });
+      const mergeLine = (list) => {
+        const ex = list.find((i) => i.menuItemId === menuItem.id);
+        return ex
+          ? list.map((i) => (i.menuItemId === menuItem.id ? { ...i, quantity: i.quantity + 1 } : i))
+          : [...list, toItem()];
+      };
+
+      // Primary restaurant (empty or matches)
+      if (!prev.restaurant || prev.restaurant.id === restaurant.id) {
+        return { ...prev, restaurant, items: mergeLine(prev.items) };
       }
-      return { ...prev, restaurant, items: baseItems };
+      // Second restaurant (DoubleDash in same shared window — no extra delivery fee!)
+      if (!prev.secondRestaurant || prev.secondRestaurant.id === restaurant.id) {
+        return { ...prev, secondRestaurant: restaurant, secondItems: mergeLine(prev.secondItems || []) };
+      }
+      // If a 3rd distinct restaurant is picked, replace 2nd slot
+      return { ...prev, secondRestaurant: restaurant, secondItems: [toItem()] };
     });
   };
 
   const updateCartQty = (menuItemId, delta) => {
     setCart((prev) => {
-      const next = prev.items
+      const nextPrimary = prev.items
         .map((i) => (i.menuItemId === menuItemId ? { ...i, quantity: i.quantity + delta } : i))
         .filter((i) => i.quantity > 0);
-      return { ...prev, items: next, restaurant: next.length === 0 ? null : prev.restaurant };
+      const nextSecond = (prev.secondItems || [])
+        .map((i) => (i.menuItemId === menuItemId ? { ...i, quantity: i.quantity + delta } : i))
+        .filter((i) => i.quantity > 0);
+      return {
+        ...prev,
+        items: nextPrimary,
+        restaurant: nextPrimary.length === 0 ? null : prev.restaurant,
+        secondItems: nextSecond,
+        secondRestaurant: nextSecond.length === 0 ? null : prev.secondRestaurant,
+      };
     });
   };
 
@@ -116,6 +136,8 @@ export function AppProvider({ children }) {
       ...prev,
       restaurant: null,
       items: [],
+      secondRestaurant: null,
+      secondItems: [],
       couponDiscount: 0,
       couponCode: '',
     }));

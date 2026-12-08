@@ -41,28 +41,45 @@ public class DemoController {
 
     @PostMapping("/reset")
     public Map<String, Object> reset() {
-        simulationService.pause();
-        demoSeeder.resetDemoState();
-        return Map.of("status", "reset_complete", "orders", 0, "batches", 0);
+        OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            simulationService.pause();
+            demoSeeder.resetDemoState();
+            return Map.of("status", "reset_complete", "orders", 0, "batches", 0);
+        } finally {
+            OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 
     @PostMapping("/run-kl-scenario")
     public Map<String, Object> runKlScenario() {
-        return simulationService.resetContinuousDemo();
+        OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            return simulationService.resetContinuousDemo();
+        } finally {
+            OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 
     @PostMapping("/simulate-arrival")
     public Map<String, Object> simulateAllBatchArrivals() {
-        List<Batch> batches = batchRepository.findAllByOrderByBatchCodeAsc();
-        for (Batch b : batches) {
-            orchestratorService.advanceBatchStatus(b.getId(), "AT_CAMPUS_GATE");
+        OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            List<Batch> batches = batchRepository.findAllByOrderByBatchCodeAsc();
+            for (Batch b : batches) {
+                orchestratorService.advanceBatchStatus(b.getId(), "AT_CAMPUS_GATE");
+            }
+            return Map.of("updatedBatches", batches.size(), "status", "AT_CAMPUS_GATE");
+        } finally {
+            OptimizationOrchestratorService.ENGINE_LOCK.unlock();
         }
-        return Map.of("updatedBatches", batches.size(), "status", "AT_CAMPUS_GATE");
     }
 
     @PostMapping("/stress-test/{scenario}")
     public Map<String, Object> runStressTest(@PathVariable String scenario) {
-        demoSeeder.seedKlUniversityFourStudentScenario();
+        OptimizationOrchestratorService.ENGINE_LOCK.lock();
+        try {
+            demoSeeder.seedKlUniversityFourStudentScenario();
         List<CustomerOrder> orders = orderRepository.findAllByOrderByCreatedAtAsc();
 
         return switch (scenario) {
@@ -113,5 +130,8 @@ public class DemoController {
             }
             default -> throw new IllegalArgumentException("Unknown stress test scenario: " + scenario);
         };
+        } finally {
+            OptimizationOrchestratorService.ENGINE_LOCK.unlock();
+        }
     }
 }

@@ -86,11 +86,29 @@ public class OrderService {
         if (req.items == null || req.items.isEmpty()) {
             throw new IllegalArgumentException("Order must contain at least one item.");
         }
+        for (CreateOrderItem ci : req.items) {
+            if (ci.quantity <= 0 || ci.unitPriceInr < 0) {
+                throw new IllegalArgumentException("Order items must have positive quantity and non-negative price.");
+            }
+        }
 
         if (req.clientRequestId != null && !req.clientRequestId.isBlank()) {
             Optional<CustomerOrder> existing = orderRepository.findByClientRequestId(req.clientRequestId);
             if (existing.isPresent()) {
                 return existing.get();
+            }
+        }
+
+        CampusGate validatedGate = null;
+        DeliveryWindow validatedWindow = null;
+        if ("GATE_WINDOW".equals(req.deliveryMode)) {
+            validatedGate = gateRepository.findById(req.gateId)
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid gate: " + req.gateId));
+            validatedWindow = windowRepository.findById(req.windowId)
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid delivery window: " + req.windowId));
+            var capOpt = capacityRepository.findByGateIdAndWindowId(validatedGate.getId(), validatedWindow.getId());
+            if (capOpt.isPresent() && capOpt.get().getBookedOrders() >= capOpt.get().getMaxOrders()) {
+                throw new IllegalStateException("Selected delivery window is full. Please choose another slot or ASAP.");
             }
         }
 
@@ -131,10 +149,8 @@ public class OrderService {
         order.setStatus("PLACED");
 
         if ("GATE_WINDOW".equals(req.deliveryMode)) {
-            CampusGate gate = gateRepository.findById(req.gateId)
-                    .orElseThrow(() -> new IllegalArgumentException("Invalid gate: " + req.gateId));
-            DeliveryWindow window = windowRepository.findById(req.windowId)
-                    .orElseThrow(() -> new IllegalArgumentException("Invalid delivery window: " + req.windowId));
+            CampusGate gate = validatedGate;
+            DeliveryWindow window = validatedWindow;
             order.setGateId(gate.getId());
             order.setGateName(gate.getName());
             order.setWindowId(window.getId());
@@ -194,6 +210,56 @@ public class OrderService {
             return orderRepository.findById(order.getId()).orElse(order);
         }
         return order;
+    }
+
+    @Transactional
+    public CustomerOrder modifyOrderWindow(String orderId, String newDeliveryMode, String newGateId, String newWindowId) {
+        CustomerOrder order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+        if ("PICKUP_IN_PROGRESS".equals(order.getStatus())
+                || "AT_CAMPUS_GATE".equals(order.getStatus())
+                || "DELIVERED".equals(order.getStatus())) {
+            throw new IllegalStateException("Cannot modify window after rider pickup has started.");
+        }
+        String mode = (newDeliveryMode != null && !newDeliveryMode.isBlank()) ? newDeliveryMode : order.getDeliveryMode();
+        order.setDeliveryMode(mode);
+        order.setBatchId(null);
+        order.setSplitReason(null);
+        if ("ASAP".equals(mode)) {
+            order.setWindowId(null);
+            order.setWindowLabel("ASAP");
+            order.setWindowStartMinute(null);
+            order.setWindowEndMinute(null);
+            order.setDeliveryFeeInr(45.0);
+            order.setStudentDiscountInr(0.0);
+            order.setTotalPayableInr(round2(order.getItemTotalInr() + order.getTaxesInr() + 45.0));
+            order.setStatus("PLACED");
+        } else {
+            String targetGate = (newGateId != null && !newGateId.isBlank()) ? newGateId : order.getGateId();
+            String targetWin = (newWindowId != null && !newWindowId.isBlank()) ? newWindowId : order.getWindowId();
+            CampusGate gate = gateRepository.findById(targetGate)
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid gate: " + targetGate));
+            DeliveryWindow window = windowRepository.findById(targetWin)
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid delivery window: " + targetWin));
+            order.setGateId(gate.getId());
+            order.setGateName(gate.getName());
+            order.setWindowId(window.getId());
+            order.setWindowLabel(window.getLabel());
+            order.setWindowStartMinute(window.getStartMinuteOffset());
+            order.setWindowEndMinute(window.getEndMinuteOffset());
+            order.setStatus("PLACED");
+        }
+        orderRepository.save(order);
+        statusLogRepository.save(new DeliveryStatusLog(
+                order.getId(),
+                "WINDOW_UPDATED",
+                "Delivery preference updated to " + ("ASAP".equals(mode) ? "ASAP Delivery" : order.getWindowLabel() + " at " + order.getGateName()),
+                "STUDENT_ACTION"
+        ));
+        if ("GATE_WINDOW".equals(mode)) {
+            orchestratorService.runOptimization("auto", null, null);
+        }
+        return orderRepository.findById(order.getId()).orElse(order);
     }
 
     private double round2(double v) {

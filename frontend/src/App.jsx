@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import AppShell from './layouts/AppShell';
@@ -16,18 +16,30 @@ import {
   OrderConfirmPage,
   OrderTrackingPage,
 } from './pages/StudentCheckoutPages';
-import OpsDashboardPage from './pages/OpsDashboardPage';
-import BatchDetailPage from './pages/BatchDetailPage';
-import BusinessImpactPage from './pages/BusinessImpactPage';
-import McpConsolePage from './pages/McpConsolePage';
+
+const OpsDashboardPage = lazy(() => import('./pages/OpsDashboardPage'));
+const BatchDetailPage = lazy(() => import('./pages/BatchDetailPage'));
+const BusinessImpactPage = lazy(() => import('./pages/BusinessImpactPage'));
+const McpConsolePage = lazy(() => import('./pages/McpConsolePage'));
+const HuddleChatPage = lazy(() => import('./pages/HuddleChatPage'));
+
+function RouteLoader() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12 text-center text-sm text-slate-500">
+      Loading Swiggy Huddle Windows view...
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <AppProvider>
       <BrowserRouter>
         <AppShell>
-          <Routes>
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
               <Route path="/" element={<LandingPage />} />
+              <Route path="/chat" element={<HuddleChatPage />} />
               <Route path="/student" element={<StudentHomePage />} />
               <Route path="/student/restaurants" element={<RestaurantDiscoveryPage />} />
               <Route path="/student/restaurants/:id" element={<RestaurantMenuPage />} />
@@ -41,8 +53,9 @@ export default function App() {
               <Route path="/ops" element={<OpsDashboardPage />} />
               <Route path="/ops/batches/:id" element={<BatchDetailPage />} />
               <Route path="/business" element={<BusinessImpactPage />} />
-            <Route path="/mcp" element={<McpConsolePage />} />
-          </Routes>
+              <Route path="/mcp" element={<McpConsolePage />} />
+            </Routes>
+          </Suspense>
         </AppShell>
       </BrowserRouter>
     </AppProvider>

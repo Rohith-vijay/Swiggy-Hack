@@ -88,6 +88,16 @@ public class Batch {
     public void setBagDwellMinutes(int bagDwellMinutes) { this.bagDwellMinutes = bagDwellMinutes; }
     public int getDispatchMinute() { return dispatchMinute; }
     public void setDispatchMinute(int dispatchMinute) { this.dispatchMinute = dispatchMinute; }
+
+    public String getDispatchTimeStr() {
+        int totalMinutes = 20 * 60 + dispatchMinute;
+        int hour24 = (totalMinutes / 60) % 24;
+        int min = Math.floorMod(totalMinutes, 60);
+        String ampm = hour24 >= 12 ? "PM" : "AM";
+        int hour12 = hour24 % 12;
+        if (hour12 == 0) hour12 = 12;
+        return String.format("%d:%02d %s", hour12, min, ampm);
+    }
     public int getGateArrivalMinute() { return gateArrivalMinute; }
     public void setGateArrivalMinute(int gateArrivalMinute) { this.gateArrivalMinute = gateArrivalMinute; }
     public double getLiveLat() { return liveLat; }

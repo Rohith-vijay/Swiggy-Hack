@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { BarChart3, Info, RefreshCw } from 'lucide-react';
+import { BarChart3, Info, RefreshCw, ShieldCheck } from 'lucide-react';
 import { api } from '../services/api';
 import { useLivePolling } from '../hooks/useLivePolling';
+import HuddleEconomics from '../components/huddle/HuddleEconomics';
 
 const DEFAULT_ASSUMPTIONS = {
   hostelStudents: 10000,
@@ -19,36 +20,53 @@ const DEFAULT_ASSUMPTIONS = {
 export default function BusinessImpactPage() {
   const [assumptions, setAssumptions] = useState(DEFAULT_ASSUMPTIONS);
   const [data, setData] = useState(null);
+  const [error, setError] = useState('');
 
-  const fetchImpact = useCallback(() => {
-    api.getBusinessImpact(assumptions).then(setData).catch(() => {});
+  const fetchImpact = useCallback(async () => {
+    try {
+      setError('');
+      const res = await api.getBusinessImpact(assumptions);
+      setData(res);
+    } catch (e) {
+      setError(e.message || 'Could not load financial model');
+    }
   }, [assumptions]);
 
   useEffect(() => {
     fetchImpact();
   }, [fetchImpact]);
 
-  useLivePolling(fetchImpact, 2500, true);
+  useLivePolling(fetchImpact, 3000, true);
 
   const updateField = (key, value) => {
     setAssumptions((prev) => ({ ...prev, [key]: Number(value) }));
   };
 
+  if (error && !data) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-12 text-center text-sm text-red-700 font-semibold">
+        {error}
+      </div>
+    );
+  }
+
   if (!data) {
     return <div className="mx-auto max-w-6xl px-4 py-12 text-center text-sm text-slate-500">Loading financial model...</div>;
   }
 
-  const { actualSessionMetrics: actual, baseProjection: base, scenarios } = data;
+  const { actualSessionMetrics: actual, baseProjection: base, scenarios, swiggyOfficialContext: official } = data;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-slate-900">
-            Business Case & Campus Economics Model
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-extrabold text-slate-900">
+              Economics
+            </h1>
+          </div>
           <p className="text-sm text-slate-500">
-            Separates observed prototype session metrics from editable illustrative campus projections.
+            Published figures, simulator output and our own assumptions are kept apart.
           </p>
         </div>
         <button
@@ -67,28 +85,55 @@ export default function BusinessImpactPage() {
         </div>
       </div>
 
-      {/* Section 1: Actual Prototype Session Output */}
-      <section className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
+      <HuddleEconomics />
+
+      {official && (
+        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-display text-base font-bold text-slate-900">Published Swiggy figures (FY26 food delivery)</h2>
+          <div className="grid gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              ['Gross order value', `₹${official.fy26FoodGovInrCrores?.toLocaleString('en-IN')} cr`],
+              ['Orders', `${official.fy26FoodOrdersMillions}M`],
+              ['Order value (derived: GOV ÷ orders)', `₹${official.fy26FoodAovInr}`],
+              ['Contribution margin', `${official.fy26FoodContribMarginPct}% of GOV`],
+              ['Adjusted EBITDA', `~${official.fy26FoodAdjEbitdaPct}% of GOV`],
+              ['Platform fee incl. GST (Mar 2026)', `₹${official.platformFeeInr}`],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="text-[11px] text-slate-500">{k}</div>
+                <div className="mt-0.5 font-display text-base font-extrabold text-slate-900">{v}</div>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Sources: Swiggy annual report 2025-26; Business Today, 24 March 2026 (platform fee). These describe all of Swiggy, not campuses.
+          </p>
+        </section>
+      )}
+
+      {/* Section 1: Prototype Simulation Model Output */}
+      <section className="rounded-2xl border border-blue-200 bg-white p-5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold text-slate-900">
-            1. Actual Prototype Session Data (Live DB + OR-Tools Output)
+            Campus batching simulator output (synthetic orders)
           </h2>
-          <span className="rounded-full bg-emerald-100 px-3 py-0.5 text-[11px] font-bold text-emerald-800">
-            Observed in Current Demo
+          <span className="rounded-full bg-blue-100 px-3 py-0.5 text-[11px] font-bold text-blue-900">
+            Simulated Model Output (Not Real Demand / Savings)
           </span>
         </div>
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 text-xs">
           {[
-            ['Total Orders', actual.totalOrders],
-            ['Adoption Rate', `${actual.adoptionRatePct}%`],
-            ['Coordinated Orders', actual.ordersCoordinated],
-            ['Avg Batch Size', actual.averageBatchSize],
-            ['Est. Session Savings', `₹${actual.estimatedSavingsInr}`],
-            ['Swiggy Retained', `₹${actual.swiggyRetainedContributionInr}`],
-          ].map(([k, v]) => (
+            ['Simulated Orders', actual.totalOrders, 'Synthetic feed + user tests'],
+            ['Demo Seed Mix (Window)', `${actual.adoptionRatePct}%`, 'Seed ratio, NOT market demand'],
+            ['Coordinated Orders', actual.ordersCoordinated, 'Pooled in multi-order runs'],
+            ['Avg Batch Size', actual.averageBatchSize, 'OR-Tools simulated output'],
+            ['Modeled Cost Delta', `₹${actual.estimatedSavingsInr}`, 'Illustrative cost assumption'],
+            ['Modeled Retained Share', `₹${actual.swiggyRetainedContributionInr}`, 'Illustrative model split only'],
+          ].map(([k, v, sub]) => (
             <div key={k} className="rounded-xl bg-slate-50 border border-slate-100 p-3">
               <div className="text-slate-500">{k}</div>
               <div className="font-display text-lg font-extrabold text-slate-900 mt-0.5">{v}</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">{sub}</div>
             </div>
           ))}
         </div>
@@ -98,24 +143,27 @@ export default function BusinessImpactPage() {
       <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
           <h2 className="font-display text-base font-bold text-slate-900">
-            Editable Illustrative Assumptions
+            Monthly campus model: your assumptions
           </h2>
+          <p className="text-xs text-amber-800">
+            From our earlier Gate Windows model. It is not calculated from the Huddle fee rules above.
+          </p>
           <div className="space-y-3 text-xs">
             {[
-              ['monthlyOrders', 'Monthly Campus Orders', 2000, 40000, 500],
+              ['monthlyOrders', 'Monthly Hub Orders', 2000, 40000, 500],
               ['avgOrderValueInr', 'Average Order Value (₹)', 150, 500, 10],
-              ['adoptionRatePct', 'Gate Windows Adoption (%)', 5, 70, 1],
-              ['normalFulfilmentCostInr', 'Normal Fulfilment Cost / Order (₹)', 25, 80, 1],
-              ['costReductionPct', 'Coordinated Cost Reduction (%)', 5, 35, 1],
-              ['studentDiscountInr', 'Student Discount / Order (₹)', 0, 10, 0.5],
-              ['riderIncentiveInr', 'Rider Incentive / Order (₹)', 0, 8, 0.5],
-              ['incrementalOrderGrowthPct', 'Incremental Order Growth (%)', 0, 25, 1],
+              ['adoptionRatePct', 'Window Adoption (%)', 5, 70, 1],
+              ['normalFulfilmentCostInr', 'Baseline Fulfilment Cost / Order (₹)', 25, 80, 1],
+              ['costReductionPct', 'Incremental Cost Reduction (%)', 5, 35, 1],
+              ['studentDiscountInr', 'Conditional Customer Benefit (₹)', 0, 10, 0.5],
+              ['riderIncentiveInr', 'Rider Batch Bonus / Order (₹)', 0, 8, 0.5],
+              ['incrementalOrderGrowthPct', 'Incremental Order Lift (%)', 0, 25, 1],
             ].map(([key, label, min, max, step]) => (
               <div key={key} className="space-y-1">
-                <div className="flex justify-between font-semibold text-slate-700">
+                <label htmlFor={`assumption-${key}`} className="flex justify-between font-semibold text-slate-700">
                   <span>{label}</span>
                   <span className="text-[#FC8019]">{assumptions[key]}</span>
-                </div>
+                </label>
                 <input
                   id={`assumption-${key}`}
                   name={key}
@@ -138,10 +186,10 @@ export default function BusinessImpactPage() {
             {[
               ['Monthly Base GOV', `₹${(base.monthlyBaseGovInr / 100000).toFixed(2)} L`, `${base.monthlyBaseOrders.toLocaleString()} orders @ ₹${assumptions.avgOrderValueInr}`],
               ['Coordinated Orders', base.coordinatedOrders.toLocaleString(), `${base.adoptionRatePct}% of monthly volume`],
-              ['Saving / Coordinated Order', `₹${base.savingPerCoordinatedOrderInr}`, `₹${base.studentDiscountPerOrderInr} Student + ₹${base.riderIncentivePerOrderInr} Rider + ₹${base.swiggyRetainedPerOrderInr} Swiggy`],
-              ['Swiggy Retained Savings', `₹${base.swiggyRetainedContributionFromSavingsInr.toLocaleString()}`, 'From existing orders shifted to Gate Windows'],
+              ['Saving / Coordinated Order', `₹${base.savingPerCoordinatedOrderInr}`, `₹${base.studentDiscountPerOrderInr} User + ₹${base.riderIncentivePerOrderInr} Rider + ₹${base.swiggyRetainedPerOrderInr} Swiggy`],
+              ['Swiggy Retained Savings', `₹${base.swiggyRetainedContributionFromSavingsInr.toLocaleString()}`, 'From orders delivered in windows'],
               ['Incremental GOV', `₹${(base.incrementalGovInr / 100000).toFixed(2)} L`, `${base.additionalOrdersGenerated.toLocaleString()} new orders (${assumptions.incrementalOrderGrowthPct}% growth)`],
-              ['Combined Swiggy Contribution', `₹${base.combinedSwiggyIncrementalContributionInr.toLocaleString()}`, 'Retained savings + incremental order contribution (no double-count)'],
+              ['Combined Swiggy Contribution', `₹${base.combinedSwiggyIncrementalContributionInr.toLocaleString()}`, 'Retained savings + incremental order contribution'],
             ].map(([title, val, sub]) => (
               <div key={title} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
                 <div className="text-xs font-semibold text-slate-500">{title}</div>
@@ -163,7 +211,7 @@ export default function BusinessImpactPage() {
                     <th className="py-2">Scenario</th>
                     <th className="py-2">Adoption</th>
                     <th className="py-2">Coordinated Orders</th>
-                    <th className="py-2">Student Discounts</th>
+                    <th className="py-2">Customer Benefit</th>
                     <th className="py-2">Rider Incentives</th>
                     <th className="py-2">Swiggy Retained</th>
                     <th className="py-2">Incremental GOV</th>
