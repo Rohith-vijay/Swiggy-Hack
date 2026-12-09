@@ -206,14 +206,52 @@ class HuddleWindowsTests {
         assertThrows(IllegalStateException.class, () -> huddleService.triggerCutoffAndOptimize(id));
         assertThrows(IllegalStateException.class,
                 () -> huddleService.updatePaymentStatus(payments.get(0).getId(), "HOST_CONFIRMED"));
-        huddleService.assignOrCollectRunner(id, "STU-ROHITH", "Rohith", "ASSIGNED");
+
+        // Per-member 4-digit secret codes are generated, and cannot be collected before arrival.
+        List<GateHandover> handovers = (List<GateHandover>) pools.get(0).get("handovers");
+        assertEquals(4, handovers.size());
+        assertTrue(handovers.stream().allMatch(h -> h.getSecretCode() != null && h.getSecretCode().matches("\\d{4}")));
+        GateHandover rohithHandover = handovers.stream().filter(h -> "STU-ROHITH".equals(h.getMemberId())).findFirst().orElseThrow();
+        String initialCode = rohithHandover.getSecretCode();
         assertThrows(IllegalStateException.class,
-                () -> huddleService.assignOrCollectRunner(id, "STU-ROHITH", "Rohith", "COLLECTED"));
+                () -> huddleService.verifyPickup(id, "STU-ROHITH", initialCode, "STU-ROHITH"));
+
         huddleService.dispatch(id);
         huddleService.arrive(id, 0);
-        state = huddleService.assignOrCollectRunner(id, "STU-ROHITH", "Rohith", "COLLECTED");
+
+        // Wrong secret code is rejected; entrusting -> switching delegate or switching back to self rotates secret code; Mobina collects within 1-min grace (₹0 fee).
+        assertThrows(IllegalStateException.class,
+                () -> huddleService.verifyPickup(id, "STU-ROHITH", "0000", "STU-ROHITH"));
+        huddleService.delegatePickup(id, "STU-ROHITH", "STU-SNEHA");
+        state = huddleService.delegatePickup(id, "STU-ROHITH", "");
+        String selfRotatedCode = ((List<GateHandover>) firstPool(state).get("handovers")).stream()
+                .filter(h -> "STU-ROHITH".equals(h.getMemberId())).findFirst().orElseThrow().getSecretCode();
+        assertNotEquals(initialCode, selfRotatedCode, "switching from trusted delegate back to self must rotate secret code");
+        state = huddleService.delegatePickup(id, "STU-ROHITH", "STU-MOBINA");
+        String rotatedCode = ((List<GateHandover>) firstPool(state).get("handovers")).stream()
+                .filter(h -> "STU-ROHITH".equals(h.getMemberId())).findFirst().orElseThrow().getSecretCode();
+        assertEquals(selfRotatedCode, rotatedCode, "entrusting first delegate from self shares the current secret code");
+        state = huddleService.verifyPickup(id, "STU-ROHITH", rotatedCode, "STU-MOBINA");
+        pools = (List<Map<String, Object>>) state.get("pools");
+        // Pool is still DISPATCHED until all 4 members collect.
+        assertEquals("DISPATCHED", ((HuddlePool) pools.get(0).get("pool")).getStatus());
+
+        // Meantime Mobina & Meghana collect within 1-min grace (₹0); then server clock advances +4 min so Sneha pays (4 - 1) * ₹2 = ₹6.
+        for (GateHandover h : handovers) {
+            if ("STU-ROHITH".equals(h.getMemberId()) || "STU-SNEHA".equals(h.getMemberId())) continue;
+            state = huddleService.verifyPickup(id, h.getMemberId(), h.getSecretCode(), h.getMemberId());
+        }
+        huddleService.advanceSimulatedGateClock(id, 4);
+        GateHandover snehaHandover = handovers.stream().filter(h -> "STU-SNEHA".equals(h.getMemberId())).findFirst().orElseThrow();
+        state = huddleService.verifyPickup(id, "STU-SNEHA", snehaHandover.getSecretCode(), "STU-SNEHA");
         pools = (List<Map<String, Object>>) state.get("pools");
         assertEquals("DELIVERED", ((HuddlePool) pools.get(0).get("pool")).getStatus());
+        List<GateHandover> doneHandovers = (List<GateHandover>) pools.get(0).get("handovers");
+        GateHandover snehaDone = doneHandovers.stream().filter(h -> "STU-SNEHA".equals(h.getMemberId())).findFirst().orElseThrow();
+        assertEquals(6.0, snehaDone.getLateFeeInr(), 0.001);
+        GateHandover rohithDone = doneHandovers.stream().filter(h -> "STU-ROHITH".equals(h.getMemberId())).findFirst().orElseThrow();
+        assertEquals(0.0, rohithDone.getLateFeeInr(), 0.001);
+        assertEquals("STU-MOBINA", rohithDone.getCollectedByMemberId());
 
         // 4. Missed window -> auto credit (F8) & <3 pool -> fallback (F11)
         huddleService.triggerDemoMissedWindowScenario();

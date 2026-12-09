@@ -108,6 +108,12 @@ export const api = {
     request(`/huddle/payments/${encodeURIComponent(paymentId)}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   huddleRunner: (poolId, payload) =>
     request(`/huddle/pools/${encodeURIComponent(poolId)}/runner`, { method: 'POST', body: JSON.stringify(payload) }),
+  huddleDelegate: (poolId, payload) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/delegate`, { method: 'POST', body: JSON.stringify(payload) }),
+  huddleSimulateWait: (poolId, minutes = 2) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/simulate-wait`, { method: 'POST', body: JSON.stringify({ minutes }) }),
+  huddleVerifyPickup: (poolId, payload) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/verify-pickup`, { method: 'POST', body: JSON.stringify(payload) }),
   huddleEconomics: (members, restaurants, secondMembers) =>
     request(`/huddle/economics?members=${members}&restaurants=${restaurants}&secondMembers=${secondMembers}`),
   huddleSelectAddress: (addressId, label) =>

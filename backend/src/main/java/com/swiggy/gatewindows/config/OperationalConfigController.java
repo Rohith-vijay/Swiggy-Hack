@@ -35,7 +35,9 @@ public class OperationalConfigController {
         public int minPoolSize = 3;
         public int cutoffLeadMinutes = 40;
         public double missedCreditInr = 25.0;
-        public double runnerRewardInr = 15.0;
+        public double runnerRewardInr = 0.0;
+        public int pickupGraceMinutes = 1;
+        public double latePickupFeePerMinInr = 2.0;
         public double riderPickupPayInr = 20.0;
         public double riderDropPayInr = 15.0;
         public double riderItemBonusInr = 4.0;
@@ -86,6 +88,8 @@ public class OperationalConfigController {
         next.cutoffLeadMinutes = clamp(next.cutoffLeadMinutes, 15, 90);
         next.missedCreditInr = clamp(next.missedCreditInr, 0.0, 100.0);
         next.runnerRewardInr = clamp(next.runnerRewardInr, 0.0, 100.0);
+        next.pickupGraceMinutes = clamp(next.pickupGraceMinutes, 0, 10);
+        next.latePickupFeePerMinInr = clamp(next.latePickupFeePerMinInr, 0.0, 20.0);
         next.riderPickupPayInr = clamp(next.riderPickupPayInr, 0.0, 100.0);
         next.riderDropPayInr = clamp(next.riderDropPayInr, 0.0, 100.0);
         next.riderItemBonusInr = clamp(next.riderItemBonusInr, 0.0, 30.0);

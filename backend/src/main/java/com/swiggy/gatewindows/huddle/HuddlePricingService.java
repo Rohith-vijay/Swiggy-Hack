@@ -159,9 +159,14 @@ public class HuddlePricingService {
         return out;
     }
 
-    /** Money for one window. "Alone" means one delivery per member per restaurant. */
     public Map<String, Object> economics(WindowPrice price, int runs, double riderPay, double runnerReward,
                                          double credits) {
+        return economics(price, runs, riderPay, runnerReward, credits, 0.0);
+    }
+
+    /** Money for one window. "Alone" means one delivery per member per restaurant. */
+    public Map<String, Object> economics(WindowPrice price, int runs, double riderPay, double runnerReward,
+                                         double credits, double latePickupFees) {
         var cfg = configController.current();
         int carts = price.members().stream().mapToInt(MemberPrice::carts).sum();
         double foodValue = price.activeLines().stream().mapToDouble(CartLine::totalInr).sum();
@@ -190,7 +195,8 @@ public class HuddlePricingService {
         out.put("feesCollectedInr", fees);
         out.put("runnerRewardInr", runnerReward);
         out.put("creditsInr", credits);
-        out.put("deliveryMarginInr", round2(fees - riderPay - runnerReward - credits));
+        out.put("latePickupFeesInr", round2(latePickupFees));
+        out.put("deliveryMarginInr", round2(fees - riderPay - runnerReward - credits + latePickupFees));
         out.put("foodValueInr", round2(foodValue));
         out.put("takeRatePct", cfg.takeRatePct);
         out.put("commissionInr", round2(commission));

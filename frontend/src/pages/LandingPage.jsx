@@ -10,7 +10,7 @@ const STEPS = [
   ['Fee falls', 'More people means a lower delivery fee, down to a floor. If joining would not save you money, it says so.'],
   ['Cutoff', 'At 8:20 PM the optimiser plans rider runs and tells each kitchen when to start cooking.'],
   ['Pay', 'The host confirms (dry run). Each person gets a UPI QR for their own share.'],
-  ['Collect', 'One floor runner brings the bags up. A late arrival credits every member.'],
+  ['Collect', 'Each student collects their own bag with a private 4-digit secret code (or entrusts a friend). 1-min grace after arrival, then ₹2/min late-pickup fee.'],
 ];
 
 const BORROWED = [
@@ -83,8 +83,8 @@ export default function LandingPage() {
         </Card>
         <Card title="Simulated in this prototype" aside={<Badge tone="amber">needs Swiggy</Badge>}>
           <p className="text-sm text-slate-600">
-            Pooling several people into one rider run, rider movement and arrival, late credits, runner rewards, the mess menu
-            and all fee and rider-pay amounts. UPI payments are confirmed by the host. Orders are never placed.
+            Pooling several people into one rider run, rider movement and arrival, late credits, secret-code gate handovers,
+            ₹2/min late-pickup fees, the mess menu and all fee and rider-pay amounts. UPI payments are confirmed by the host. Orders are never placed.
           </p>
         </Card>
       </div>
@@ -100,7 +100,7 @@ export default function LandingPage() {
         </dl>
         <p className="text-xs text-slate-500">
           Swiggy already offers scheduled delivery, rider batching and group ordering. What this adds is a shared drop point with
-          a fee that falls as people join, plus split pay and a floor runner.
+          a fee that falls as people join, split pay, and secret-code gate pickup with optional trusted delegation.
         </p>
       </Card>
     </div>

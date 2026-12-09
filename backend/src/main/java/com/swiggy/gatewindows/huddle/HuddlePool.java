@@ -48,6 +48,8 @@ public class HuddlePool {
     // Nullable so existing local databases upgrade cleanly.
     private Integer plannedArrivalMinute;
     private Integer arrivedMinute;
+    private Instant arrivedAt;
+    private Integer simClockOffsetMinutes = 0;
     private String solver;
     private Boolean routeApproximate;
     @Column(length = 300)
@@ -129,6 +131,10 @@ public class HuddlePool {
     public void setPlannedArrivalMinute(Integer plannedArrivalMinute) { this.plannedArrivalMinute = plannedArrivalMinute; }
     public Integer getArrivedMinute() { return arrivedMinute; }
     public void setArrivedMinute(Integer arrivedMinute) { this.arrivedMinute = arrivedMinute; }
+    public Instant getArrivedAt() { return arrivedAt; }
+    public void setArrivedAt(Instant arrivedAt) { this.arrivedAt = arrivedAt; }
+    public Integer getSimClockOffsetMinutes() { return simClockOffsetMinutes; }
+    public void setSimClockOffsetMinutes(Integer simClockOffsetMinutes) { this.simClockOffsetMinutes = simClockOffsetMinutes; }
     public String getSolver() { return solver; }
     public void setSolver(String solver) { this.solver = solver; }
     public Boolean getRouteApproximate() { return routeApproximate; }

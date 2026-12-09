@@ -1,5 +1,5 @@
-import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Clock, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
 import { api } from '../../services/api';
 import QrCodeSvg from '../QrCodeSvg';
 import { Badge, Button, Card, SimulatedNote, rupees } from './ui';
@@ -66,6 +66,7 @@ export function Money({ economics: e }) {
         <Row label="Rider payout" value={`− ${rupees(e.riderPayInr)}`} />
         {e.runnerRewardInr > 0 && <Row label="Floor runner reward" value={`− ${rupees(e.runnerRewardInr)}`} />}
         {e.creditsInr > 0 && <Row label="Late credits" value={`− ${rupees(e.creditsInr)}`} />}
+        {e.latePickupFeesInr > 0 && <Row label="Late-pickup fees (proposed)" value={`+ ${rupees(e.latePickupFeesInr)}`} />}
         <Row bold label="Delivery fees minus delivery costs" value={rupees(e.deliveryMarginInr)} />
       </div>
       <p className="text-[11px] text-slate-500">
@@ -152,31 +153,54 @@ export function PayCard({ entry, host, run, busy }) {
   );
 }
 
+function formatDuration(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${String(rem).padStart(2, '0')}s`;
+}
+
 export function CollectCard({ entry, persona, run, busy }) {
-  const { pool, runner, lines, credits, times } = entry;
+  const { pool, handovers = [], credits, times, pickupGraceMinutes = 1, latePickupFeePerMinInr = 2 } = entry;
+  const [codes, setCodes] = useState({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const arrived = Boolean(times.arrived);
+  const totalBags = handovers.length;
+  const collectedCount = handovers.filter((h) => h.status === 'COLLECTED').length;
+  const allCollected = totalBags > 0 && collectedCount === totalBags;
+
+  useEffect(() => {
+    if (!arrived || allCollected || !pool.arrivedAt) return undefined;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [arrived, allCollected, pool.arrivedAt]);
+
   if (!['ORDERED', 'DISPATCHED', 'DELIVERED', 'CREDITED'].includes(pool.status)) return null;
 
-  const bags = {};
-  lines
-    .filter((l) => !l.simulated)
-    .forEach((l) => {
-      bags[l.memberName] = bags[l.memberName] || [];
-      bags[l.memberName].push(`${l.quantity}× ${l.itemName}`);
-    });
-  const arrived = Boolean(times.arrived);
-  const collected = pool.runnerStatus === 'COLLECTED';
-  const inWindow = lines.some((l) => !l.simulated && l.memberId === persona.id);
-  const act = (action) =>
-    run(() =>
-      api.huddleRunner(pool.id, {
-        memberId: runner?.memberId || persona.id,
-        runnerName: runner?.runnerName || persona.name,
-        action,
-      })
-    );
+  const totalLateFees = handovers.reduce((sum, h) => sum + (h.lateFeeInr || 0), 0);
+  const arrivedAtMs = pool.arrivedAt
+    ? typeof pool.arrivedAt === 'number'
+      ? pool.arrivedAt * 1000
+      : new Date(pool.arrivedAt).getTime()
+    : null;
+  const simOffsetSec = (pool.simClockOffsetMinutes || 0) * 60;
+  const realElapsedSec = arrivedAtMs ? Math.max(0, Math.floor((nowMs - arrivedAtMs) / 1000)) : 0;
+  const elapsedSec = realElapsedSec + simOffsetSec;
+  const elapsedWholeMins = Math.floor(elapsedSec / 60);
+  const graceSec = pickupGraceMinutes * 60;
+  const liveLateFee = Math.max(0, elapsedWholeMins - pickupGraceMinutes) * latePickupFeePerMinInr;
 
   return (
-    <Card title="Collect at the gate" aside={runner && <Badge tone="green">{runner.rewardLabel}</Badge>}>
+    <Card
+      title={`Collect at the gate · ${collectedCount}/${totalBags} picked up`}
+      aside={
+        <Badge tone={allCollected ? 'green' : 'amber'}>
+          {pickupGraceMinutes}m grace · ₹{latePickupFeePerMinInr}/m late fee
+        </Badge>
+      }
+    >
       <div className="flex flex-wrap gap-2">
         {pool.status === 'ORDERED' && (
           <Button variant="dark" disabled={busy} onClick={() => run(() => api.huddleDispatch(pool.id))}>
@@ -193,45 +217,199 @@ export function CollectCard({ entry, persona, run, busy }) {
             </Button>
           </>
         )}
-        {!runner && (
-          <Button disabled={busy || !inWindow} onClick={() => act('ASSIGNED')}>
-            {inWindow ? `${persona.name} volunteers to collect` : `${persona.name} has no order here`}
-          </Button>
-        )}
-        {runner && !collected && (
-          <Button variant="primary" disabled={busy || !arrived} onClick={() => act('COLLECTED')}>
-            {runner.runnerName}: mark collected
-          </Button>
-        )}
       </div>
 
+      <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
+        Each student collects their own bag with a private 4-digit secret code to prevent theft among strangers. If you
+        entrust a friend in the group, the code is sent privately to them right away (and rotates automatically if you
+        revoke or change delegates). After a <strong>{pickupGraceMinutes}-min server-tracked grace period</strong> from
+        rider arrival, late pickups incur <strong>₹{latePickupFeePerMinInr}/min</strong> (proposed).
+      </p>
+
       {arrived && (
-        <p className="text-sm text-slate-700">
-          Arrived <strong>{times.arrived}</strong>
-          {pool.status === 'CREDITED' ? `, after the ${times.end} window end.` : '.'}
-          {collected && ` ${runner.runnerName} has collected every bag.`}
-        </p>
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm text-slate-800">
+              Arrived <strong>{times.arrived}</strong>
+              {pool.status === 'CREDITED' ? `, after the ${times.end} window end.` : '.'}
+              {allCollected && ' Every bag has been verified and collected.'}
+            </span>
+            {!allCollected && (arrivedAtMs || simOffsetSec > 0) && (
+              <Badge tone={liveLateFee > 0 ? 'rose' : 'green'}>
+                <Clock className="h-3 w-3" />
+                {liveLateFee > 0
+                  ? `Elapsed ${formatDuration(elapsedSec)} · Live late fee ₹${liveLateFee}`
+                  : `Elapsed ${formatDuration(elapsedSec)} · Grace ${formatDuration(graceSec - elapsedSec)} left`}
+              </Badge>
+            )}
+          </div>
+          {!allCollected && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
+              <span className="text-[11px] text-slate-500">
+                Simulator controls (demo only — in production, time is server/GPS-locked so neither student nor rider can
+                adjust it):
+              </span>
+              <Button small disabled={busy} onClick={() => run(() => api.huddleSimulateWait(pool.id, 2))}>
+                Simulator: advance clock +2m
+              </Button>
+            </div>
+          )}
+        </div>
       )}
       {credits.length > 0 && (
         <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
           Late credit (proposed): {credits.map((c) => `${c.memberName} ${rupees(c.amountInr)}`).join(', ')}
         </p>
       )}
+      {totalLateFees > 0 && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+          Late-pickup fees (proposed): {rupees(totalLateFees)} total across late collectors
+        </p>
+      )}
 
-      <div>
-        <div className="mb-1 text-xs font-semibold text-slate-600">Runner checklist</div>
-        <ul className="space-y-1 text-sm">
-          {Object.entries(bags).map(([name, items]) => (
-            <li key={name} className="flex items-start gap-2">
-              <input key={String(collected)} type="checkbox" className="mt-1" aria-label={`Bag for ${name}`} defaultChecked={collected} disabled={collected} />
-              <span>
-                <strong>{name}</strong>: {items.join(', ')}
-              </span>
-            </li>
-          ))}
-        </ul>
+      <div className="space-y-2.5">
+        {handovers.map((h) => {
+          const isOwner = h.memberId === persona.id;
+          const isTrustedDelegate = h.trustedMemberId === persona.id;
+          const isCollected = h.status === 'COLLECTED';
+          const otherMembers = handovers.filter((other) => other.memberId !== h.memberId);
+          const enteredCode = codes[h.memberId] ?? '';
+          const collectorMemberId = h.trustedMemberId || h.memberId;
+
+          return (
+            <div key={h.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-sm font-bold text-slate-900">{h.memberName}</span>
+                  <span className="ml-2 text-slate-600">{h.itemsSummary}</span>
+                </div>
+                {isCollected ? (
+                  <Badge tone="green">
+                    <ShieldCheck className="h-3 w-3" /> Collected by {h.collectedByName}
+                  </Badge>
+                ) : (
+                  <Badge tone={arrived ? 'orange' : 'slate'}>{arrived ? 'Ready at gate' : 'Waiting for rider'}</Badge>
+                )}
+              </div>
+
+              {!isCollected && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-2">
+                  {isOwner ? (
+                    <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
+                      <KeyRound className="h-3.5 w-3.5 text-[#FC8019]" />
+                      Your secret code:{' '}
+                      <code className="rounded bg-orange-100 px-1.5 py-0.5 font-mono text-sm font-extrabold text-[#B84A00]">
+                        {h.secretCode}
+                      </code>
+                      {h.trustedMemberName && (
+                        <span className="text-[11px] font-medium text-emerald-700">
+                          (shared privately with {h.trustedMemberName})
+                        </span>
+                      )}
+                    </span>
+                  ) : isTrustedDelegate ? (
+                    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1 font-semibold text-emerald-900">
+                      <KeyRound className="h-3.5 w-3.5 text-emerald-700" />
+                      Entrusted to you by {h.memberName} — Private code received:{' '}
+                      <code className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-sm font-extrabold text-emerald-950">
+                        {h.secretCode}
+                      </code>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-slate-500">
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Secret code: <code className="font-mono font-bold">••••</code> (private to {h.memberName}
+                      {h.trustedMemberName ? ` & ${h.trustedMemberName}` : ''})
+                    </span>
+                  )}
+
+                  {isOwner && otherMembers.length > 0 && (
+                    <label className="flex items-center gap-1.5 text-slate-700">
+                      <UserCheck className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Pickup:</span>
+                      <select
+                        disabled={busy}
+                        value={h.trustedMemberId || ''}
+                        onChange={(e) =>
+                          run(() =>
+                            api.huddleDelegate(pool.id, {
+                              memberId: h.memberId,
+                              trustedMemberId: e.target.value,
+                            })
+                          )
+                        }
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="">Self ({h.memberName})</option>
+                        {otherMembers.map((other) => (
+                          <option key={other.memberId} value={other.memberId}>
+                            Entrust {other.memberName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  {!isOwner && !isTrustedDelegate && h.trustedMemberName && (
+                    <span className="font-semibold text-slate-700">Trusted delegate: {h.trustedMemberName}</span>
+                  )}
+                </div>
+              )}
+
+              {!isCollected && arrived && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="Enter 4-digit code"
+                    value={enteredCode}
+                    onChange={(e) =>
+                      setCodes((prev) => ({ ...prev, [h.memberId]: e.target.value.replace(/\D/g, '').slice(0, 4) }))
+                    }
+                    className="w-36 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                    aria-label={`Secret code for ${h.memberName}`}
+                  />
+                  <Button
+                    small
+                    variant="primary"
+                    disabled={busy || enteredCode.length !== 4}
+                    onClick={() =>
+                      run(() =>
+                        api.huddleVerifyPickup(pool.id, {
+                          memberId: h.memberId,
+                          code: enteredCode,
+                          collectorMemberId,
+                        })
+                      )
+                    }
+                  >
+                    Verify &amp; hand over{liveLateFee > 0 ? ` (+₹${liveLateFee})` : ''}
+                  </Button>
+                </div>
+              )}
+
+              {isCollected && (
+                <div className="text-slate-600">
+                  {h.lateFeeInr > 0 ? (
+                    <span className="font-semibold text-amber-800">
+                      Arrived {h.delayMinutes} min after rider → {rupees(h.lateFeeInr)} late-pickup fee (proposed).
+                    </span>
+                  ) : (
+                    <span>
+                      Picked up {h.delayMinutes > 0 ? `${h.delayMinutes} min after rider (within grace)` : 'on time'} · ₹0
+                      late fee.
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <SimulatedNote>Rider movement and arrival time are driven by the buttons above.</SimulatedNote>
+      <SimulatedNote>
+        Rider movement, arrival time, secret-code handover, and ₹{latePickupFeePerMinInr}/min late-pickup fees are simulated.
+      </SimulatedNote>
     </Card>
   );
 }

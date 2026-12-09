@@ -31,10 +31,13 @@ import org.springframework.web.client.RestClient;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Window lifecycle:
@@ -52,11 +55,13 @@ public class HuddleService {
     private static final int DEFAULT_WINDOW_START = 60; // 9:00 PM
     private static final Pattern TIME_SUFFIX =
             Pattern.compile("(?i)(?:^|\\s)(\\d{1,2})(?::(\\d{2}))?\\s*(pm|am)?\\s*$");
+    private static final SecureRandom SECRET_RANDOM = new SecureRandom();
 
     private final HuddlePoolRepository poolRepository;
     private final HuddleOrderLineRepository lineRepository;
     private final HuddlePaymentRepository paymentRepository;
     private final FloorRunnerAssignmentRepository runnerRepository;
+    private final GateHandoverRepository handoverRepository;
     private final MessRatingRepository messRatingRepository;
     private final WindowCreditRepository creditRepository;
     private final HuddleChatMessageRepository chatRepository;
@@ -81,6 +86,7 @@ public class HuddleService {
             HuddleOrderLineRepository lineRepository,
             HuddlePaymentRepository paymentRepository,
             FloorRunnerAssignmentRepository runnerRepository,
+            GateHandoverRepository handoverRepository,
             MessRatingRepository messRatingRepository,
             WindowCreditRepository creditRepository,
             HuddleChatMessageRepository chatRepository,
@@ -104,6 +110,7 @@ public class HuddleService {
         this.lineRepository = lineRepository;
         this.paymentRepository = paymentRepository;
         this.runnerRepository = runnerRepository;
+        this.handoverRepository = handoverRepository;
         this.messRatingRepository = messRatingRepository;
         this.creditRepository = creditRepository;
         this.chatRepository = chatRepository;
@@ -137,6 +144,7 @@ public class HuddleService {
         }
         creditRepository.deleteAll();
         runnerRepository.deleteAll();
+        handoverRepository.deleteAll();
         paymentRepository.deleteAll();
         lineRepository.deleteAll();
         poolRepository.deleteAll();
@@ -853,11 +861,23 @@ public class HuddleService {
                     urlEnc(hostVpa), urlEnc(hostName), total, urlEnc(pool.getId() + " " + p.getMemberName())));
             p.setStatus("PENDING");
             paymentRepository.save(p);
+
+            GateHandover handover = new GateHandover();
+            handover.setId(newId("HND"));
+            handover.setPoolId(pool.getId());
+            handover.setMemberId(memberId);
+            handover.setMemberName(memberLines.get(0).getMemberName());
+            handover.setItemsSummary(memberLines.stream()
+                    .map(l -> l.getQuantity() + "× " + l.getItemName())
+                    .collect(Collectors.joining(", ")));
+            handover.setSecretCode(String.format("%04d", 1000 + SECRET_RANDOM.nextInt(9000)));
+            handover.setStatus("PENDING");
+            handoverRepository.save(handover);
         });
 
         addChat("Huddle Bot", "BOT", "ORDERED_DRY_RUN",
                 "Host confirmed. Dry run: nothing was sent to Swiggy. " + byMember.size()
-                        + " payment links are ready; the host confirms each payment by hand.",
+                        + " payment links and private 4-digit gate pickup codes are ready.",
                 "Dry run: order not placed");
         return getState();
     }
@@ -897,10 +917,19 @@ public class HuddleService {
         }
         int arrived = pool.getPlannedArrivalMinute() + Math.max(0, Math.min(60, delayMinutes));
         pool.setArrivedMinute(arrived);
-        String runnerName = runnerRepository.findByPoolId(poolId).map(FloorRunnerAssignment::getRunnerName).orElse(null);
-        String walk = runnerName != null
-                ? runnerName + ", walk down now: the food is at " + pool.getGateName() + "."
-                : "Walk down now: the food is at " + pool.getGateName() + ".";
+        pool.setArrivedAt(Instant.now());
+        pool.setSimClockOffsetMinutes(0);
+        List<GateHandover> handovers = handoverRepository.findByPoolIdOrderByMemberNameAsc(poolId);
+        for (GateHandover h : handovers) {
+            if ("PENDING".equals(h.getStatus())) {
+                h.setStatus("READY");
+                handoverRepository.save(h);
+            }
+        }
+        String walk = String.format(
+                "Everyone walk to %s now with your private 4-digit secret code (%d min free grace, then ₹%.0f/min late-pickup fee).",
+                pool.getGateName(), configController.current().pickupGraceMinutes,
+                configController.current().latePickupFeePerMinInr);
 
         if (arrived > pool.getEndMinuteOffset()) {
             moveTo(pool, "MISSED");
@@ -959,6 +988,162 @@ public class HuddleService {
         }
         runnerRepository.save(runner);
         poolRepository.save(pool);
+        return getState();
+    }
+
+    /**
+     * Entrusts another real member in the same window to collect this member's bag at the gate.
+     * The ordering student still shares their private 4-digit secret code with that trusted person directly.
+     */
+    public Map<String, Object> delegatePickup(String poolId, String memberId, String trustedMemberId) {
+        HuddlePool pool = requirePool(poolId);
+        requireStatus(pool, "update pickup delegation", "ORDERED", "DISPATCHED", "CREDITED");
+        GateHandover handover = handoverRepository.findByPoolIdAndMemberId(poolId, memberId)
+                .orElseThrow(() -> new IllegalStateException("No gate pickup order found for this member."));
+        if ("COLLECTED".equals(handover.getStatus())) {
+            throw new IllegalStateException("This order has already been collected.");
+        }
+
+        if (trustedMemberId == null || trustedMemberId.isBlank()) {
+            boolean hadDelegate = handover.getTrustedMemberId() != null;
+            handover.setTrustedMemberId(null);
+            handover.setTrustedMemberName(null);
+            if (hadDelegate) {
+                handover.setSecretCode(generateDistinctCode(handover.getSecretCode()));
+            }
+            handoverRepository.save(handover);
+            addChat("Huddle Bot", "BOT", "DELEGATE_CLEARED",
+                    handover.getMemberName() + " switched back to self-pickup at " + pool.getGateName()
+                            + (hadDelegate ? " (secret code rotated)." : "."), null);
+            return getState();
+        }
+        if (trustedMemberId.equals(memberId)) {
+            throw new IllegalArgumentException("Choose another student in this window to entrust your pickup.");
+        }
+        String trustedName = lines(pool).stream()
+                .filter(l -> !l.isSimulated() && l.getMemberId().equals(trustedMemberId))
+                .map(HuddleOrderLine::getMemberName)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Trusted person must be a member of this window."));
+
+        boolean delegateChanged = handover.getTrustedMemberId() != null
+                && !handover.getTrustedMemberId().equals(trustedMemberId);
+        if (delegateChanged) {
+            handover.setSecretCode(generateDistinctCode(handover.getSecretCode()));
+        }
+        handover.setTrustedMemberId(trustedMemberId);
+        handover.setTrustedMemberName(trustedName);
+        handoverRepository.save(handover);
+        addChat("Huddle Bot", "BOT", "DELEGATE_ASSIGNED",
+                handover.getMemberName() + " entrusted " + trustedName + " to pick up their bag at "
+                        + pool.getGateName() + " — secret code delivered privately to " + trustedName + ".", null);
+        return getState();
+    }
+
+    private static String generateDistinctCode(String previousCode) {
+        String code;
+        do {
+            code = String.format("%04d", 1000 + SECRET_RANDOM.nextInt(9000));
+        } while (code.equals(previousCode));
+        return code;
+    }
+
+    /**
+     * Demo-only simulator helper to advance the gate clock without waiting real wall-clock minutes.
+     * In production, elapsed wait time is strictly server-clock driven from gate GPS arrival.
+     */
+    public Map<String, Object> advanceSimulatedGateClock(String poolId, int minutes) {
+        HuddlePool pool = requirePool(poolId);
+        requireStatus(pool, "advance simulated wait clock", "DISPATCHED", "CREDITED", "DELIVERED");
+        if (pool.getArrivedMinute() == null) {
+            throw new IllegalStateException("The rider has not arrived at the gate yet.");
+        }
+        if (pool.getArrivedAt() == null) {
+            pool.setArrivedAt(Instant.now());
+        }
+        int add = Math.max(1, Math.min(15, minutes));
+        int next = (pool.getSimClockOffsetMinutes() != null ? pool.getSimClockOffsetMinutes() : 0) + add;
+        pool.setSimClockOffsetMinutes(next);
+        poolRepository.save(pool);
+        addChat("Simulator", "SYSTEM", "SIM_CLOCK",
+                String.format("Simulator advanced gate wait clock by +%d min (total simulated offset: %d min).", add, next),
+                "Simulated clock");
+        return getState();
+    }
+
+    /**
+     * Verifies the ordering student's 4-digit secret code at the gate and hands over only their bag.
+     * Elapsed wait time is always calculated server-side from {@code arrivedAt} (+ demo simulator offset).
+     */
+    public Map<String, Object> verifyPickup(String poolId, String memberId, String code, String collectorMemberId) {
+        HuddlePool pool = requirePool(poolId);
+        requireStatus(pool, "verify gate pickup", "ORDERED", "DISPATCHED", "CREDITED", "DELIVERED");
+        if (pool.getArrivedMinute() == null) {
+            throw new IllegalStateException("The rider has not arrived at the gate yet.");
+        }
+        if (pool.getArrivedAt() == null) {
+            pool.setArrivedAt(Instant.now());
+        }
+        GateHandover handover = handoverRepository.findByPoolIdAndMemberId(poolId, memberId)
+                .orElseThrow(() -> new IllegalStateException("No gate pickup order found for this member."));
+        if ("COLLECTED".equals(handover.getStatus())) {
+            throw new IllegalStateException(handover.getMemberName() + "'s order has already been collected.");
+        }
+        String submitted = code == null ? "" : code.trim();
+        if (!submitted.equals(handover.getSecretCode())) {
+            throw new IllegalStateException("Invalid secret code for " + handover.getMemberName()
+                    + "'s bag. Ask the ordering student for their 4-digit code.");
+        }
+
+        var cfg = configController.current();
+        long realElapsedMins = Math.max(0, Duration.between(pool.getArrivedAt(), Instant.now()).toMinutes());
+        int simOffset = pool.getSimClockOffsetMinutes() != null ? pool.getSimClockOffsetMinutes() : 0;
+        int lateMins = (int) Math.min(60, realElapsedMins + Math.max(0, simOffset));
+        int billableLateMins = Math.max(0, lateMins - cfg.pickupGraceMinutes);
+        double lateFee = round2(billableLateMins * cfg.latePickupFeePerMinInr);
+
+        String collectorId = (collectorMemberId != null && !collectorMemberId.isBlank()) ? collectorMemberId : memberId;
+        String collectorLabel;
+        if (!collectorId.equals(memberId)) {
+            String resolvedName = collectorId.equals(handover.getTrustedMemberId())
+                    ? handover.getTrustedMemberName()
+                    : lines(pool).stream()
+                            .filter(l -> !l.isSimulated() && l.getMemberId().equals(collectorId))
+                            .map(HuddleOrderLine::getMemberName)
+                            .findFirst()
+                            .orElse(studentRepository.findById(collectorId).map(Student::getName).orElse(collectorId));
+            collectorLabel = resolvedName + (collectorId.equals(handover.getTrustedMemberId())
+                    ? " (trusted delegate)" : " (via secret code)");
+        } else {
+            collectorLabel = handover.getMemberName();
+        }
+
+        handover.setStatus("COLLECTED");
+        handover.setCollectedByMemberId(collectorId);
+        handover.setCollectedByName(collectorLabel);
+        handover.setDelayMinutes(lateMins);
+        handover.setLateFeeInr(lateFee);
+        handover.setCollectedAt(Instant.now());
+        handoverRepository.save(handover);
+
+        List<GateHandover> all = handoverRepository.findByPoolIdOrderByMemberNameAsc(poolId);
+        boolean allCollected = !all.isEmpty() && all.stream().allMatch(h -> "COLLECTED".equals(h.getStatus()));
+        if (allCollected) {
+            pool.setRunnerStatus("COLLECTED");
+            if ("DISPATCHED".equals(pool.getStatus())) {
+                moveTo(pool, "DELIVERED");
+            }
+            poolRepository.save(pool);
+        }
+
+        String whose = collectorId.equals(memberId) ? "their order" : handover.getMemberName() + "'s order";
+        String msg = lateFee > 0
+                ? String.format("%s collected %s at %s (%d min after arrival; %d min over %d-min grace → ₹%.0f late-pickup fee proposed).",
+                        collectorLabel, whose, pool.getGateName(), lateMins, billableLateMins, cfg.pickupGraceMinutes, lateFee)
+                : String.format("%s collected %s at %s (secret code verified%s).",
+                        collectorLabel, whose, pool.getGateName(),
+                        lateMins > 0 ? ", within " + cfg.pickupGraceMinutes + "-min grace" : "");
+        addChat("Huddle Bot", "BOT", "PICKUP_VERIFIED", msg, lateFee > 0 ? String.format("+₹%.0f late fee", lateFee) : "Code verified");
         return getState();
     }
 
@@ -1026,6 +1211,7 @@ public class HuddleService {
     private void deletePool(String poolId) {
         creditRepository.deleteAll(creditRepository.findByPoolIdOrderByIssuedAtAsc(poolId));
         runnerRepository.findByPoolId(poolId).ifPresent(runnerRepository::delete);
+        handoverRepository.deleteAll(handoverRepository.findByPoolIdOrderByMemberNameAsc(poolId));
         paymentRepository.deleteAll(paymentRepository.findByPoolIdOrderByMemberNameAsc(poolId));
         lineRepository.deleteAll(lineRepository.findByPoolIdOrderByCreatedAtAsc(poolId));
         poolRepository.findById(poolId).ifPresent(poolRepository::delete);
@@ -1052,6 +1238,8 @@ public class HuddleService {
         out.put("messAverageRating", avgMess);
         out.put("messThreshold", cfg.messAutoOpenThreshold);
         out.put("messMinVotes", cfg.messMinVotes);
+        out.put("pickupGraceMinutes", cfg.pickupGraceMinutes);
+        out.put("latePickupFeePerMinInr", cfg.latePickupFeePerMinInr);
         out.put("expectedJoinsForecast", ratings.isEmpty() ? 0 : pricingService.forecastJoinsFromMessRating(avgMess));
         out.put("chatMessages", chatRepository.findByHostelGroupIdOrderByCreatedAtAsc(DEFAULT_HOSTEL_GROUP));
         out.put("pools", richPools);
@@ -1071,6 +1259,8 @@ public class HuddleService {
         int pickups = distinctPickups(active);
         int items = active.stream().mapToInt(HuddleOrderLine::getQuantity).sum();
         FloorRunnerAssignment runner = runnerRepository.findByPoolId(p.getId()).orElse(null);
+        List<GateHandover> handovers = handoverRepository.findByPoolIdOrderByMemberNameAsc(p.getId());
+        double latePickupFees = round2(handovers.stream().mapToDouble(GateHandover::getLateFeeInr).sum());
 
         boolean assigned = p.getTripsAfter() > 0 && !"FALLBACK".equals(p.getStatus());
         int runs = assigned ? p.getTripsAfter() : (items == 0 ? 0 : (int) Math.ceil(items / (double) cfg.maxItemsPerRun));
@@ -1081,6 +1271,9 @@ public class HuddleService {
         row.put("lines", lines);
         row.put("payments", paymentRepository.findByPoolIdOrderByMemberNameAsc(p.getId()));
         row.put("runner", runner);
+        row.put("handovers", handovers);
+        row.put("pickupGraceMinutes", cfg.pickupGraceMinutes);
+        row.put("latePickupFeePerMinInr", cfg.latePickupFeePerMinInr);
         row.put("credits", creditRepository.findByPoolIdOrderByIssuedAtAsc(p.getId()));
         row.put("effectiveMembers", members);
         row.put("simulatedMembers", p.getSimulatedExternalJoins());
@@ -1091,7 +1284,7 @@ public class HuddleService {
         row.put("joinFeeInr", price.joinFeeInr());
         row.put("economics", "FALLBACK".equals(p.getStatus()) || active.isEmpty() ? null
                 : pricingService.economics(price, runs, riderPay,
-                        runner != null ? runner.getRewardInr() : 0, p.getIssuedCreditInr()));
+                        runner != null ? runner.getRewardInr() : 0, p.getIssuedCreditInr(), latePickupFees));
         row.put("curatedRestaurants", shortlist(p));
         row.put("cookSchedules", parseJsonList(p.getCookSchedulesJson()));
         row.put("routeStops", parseJsonList(p.getRouteStopsJson()));

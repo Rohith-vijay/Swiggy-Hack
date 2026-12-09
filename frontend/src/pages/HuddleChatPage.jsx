@@ -24,7 +24,13 @@ function stepFor(entry) {
   if (pool.status === 'OPEN') return 1;
   if (['CUTOFF', 'OPTIMISED', 'FALLBACK'].includes(pool.status)) return 2;
   if (pool.status === 'ORDERED' && payments.some((p) => p.status !== 'HOST_CONFIRMED')) return 3;
-  if (pool.status === 'DELIVERED' || pool.runnerStatus === 'COLLECTED') return 5;
+  if (
+    pool.status === 'DELIVERED' ||
+    pool.runnerStatus === 'COLLECTED' ||
+    (entry.handovers?.length > 0 && entry.handovers.every((h) => h.status === 'COLLECTED'))
+  ) {
+    return 5;
+  }
   return 4;
 }
 

@@ -46,7 +46,7 @@ public class HuddleController {
         int runs = (int) Math.ceil(m / (double) cfg.maxItemsPerRun);
         int pickups = Math.max(runs, (int) lines.stream().map(CartLine::restaurantId).distinct().count());
         Map<String, Object> out = new LinkedHashMap<>(pricing.economics(price, runs,
-                pricing.riderPay(runs, pickups, m), cfg.runnerRewardInr, 0));
+                pricing.riderPay(runs, pickups, m), 0.0, 0));
         out.put("memberPrices", price.members());
         out.put("secondMembers", second);
         out.put("orderValueInr", cfg.illustrativeOrderValueInr);
@@ -164,6 +164,26 @@ public class HuddleController {
     public Map<String, Object> runnerAction(@PathVariable String poolId, @RequestBody Map<String, String> body) {
         return huddleService.assignOrCollectRunner(poolId, body.get("memberId"), body.get("runnerName"),
                 body.getOrDefault("action", "ASSIGNED"));
+    }
+
+    @PostMapping("/pools/{poolId}/delegate")
+    public Map<String, Object> delegatePickup(@PathVariable String poolId, @RequestBody Map<String, String> body) {
+        return huddleService.delegatePickup(poolId, body.get("memberId"), body.get("trustedMemberId"));
+    }
+
+    @PostMapping("/pools/{poolId}/simulate-wait")
+    public Map<String, Object> simulateWait(@PathVariable String poolId,
+                                            @RequestBody(required = false) Map<String, Object> body) {
+        int minutes = body != null && body.get("minutes") instanceof Number n ? n.intValue() : 2;
+        return huddleService.advanceSimulatedGateClock(poolId, minutes);
+    }
+
+    @PostMapping("/pools/{poolId}/verify-pickup")
+    public Map<String, Object> verifyPickup(@PathVariable String poolId, @RequestBody Map<String, Object> body) {
+        String memberId = body.get("memberId") != null ? String.valueOf(body.get("memberId")) : null;
+        String code = body.get("code") != null ? String.valueOf(body.get("code")) : "";
+        String collectorMemberId = body.get("collectorMemberId") != null ? String.valueOf(body.get("collectorMemberId")) : null;
+        return huddleService.verifyPickup(poolId, memberId, code, collectorMemberId);
     }
 
     @PostMapping("/demo/trigger-missed")
