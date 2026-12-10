@@ -12,6 +12,7 @@ import {
   Bell,
   Sparkles,
   Utensils,
+  Users,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useApp } from '../context/AppContext';
@@ -86,6 +87,20 @@ export function StudentHomePage() {
           >
             <Clock className="h-3.5 w-3.5" />
             <span>Check Live Slots</span>
+          </Link>
+          <Link
+            to="/student/gate-windows"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#FC8019] px-3 py-2 text-xs font-bold text-white hover:bg-orange-600 transition"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Join Existing Gate Window</span>
+          </Link>
+          <Link
+            to="/student/gate-windows?mode=create"
+            className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold text-white hover:bg-white/25 transition"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Create New Gate Window</span>
           </Link>
         </div>
       </div>

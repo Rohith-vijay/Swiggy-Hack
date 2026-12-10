@@ -4,7 +4,7 @@ import { ArrowLeft, Bell, ChevronRight, MapPin, ShieldCheck, Sparkles, Clock } f
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 
-export default function StudentMobileLayout({ title, subtitle, backTo, children }) {
+export default function StudentMobileLayout({ title, subtitle, backTo, children, hideCartBar = false }) {
   const { students, activeStudent, setActiveStudent, mcpStatus, cart, notifications, simState } = useApp();
   const [peerWindows, setPeerWindows] = useState([]);
   const count = cart.items.reduce((s, i) => s + i.quantity, 0) + (cart.secondItems || []).reduce((s, i) => s + i.quantity, 0);
@@ -81,7 +81,7 @@ export default function StudentMobileLayout({ title, subtitle, backTo, children 
             {children}
           </div>
 
-          {count > 0 && (
+          {count > 0 && !hideCartBar && (
             <div className="border-t border-slate-200 bg-white p-3">
               <Link
                 to="/student/cart"

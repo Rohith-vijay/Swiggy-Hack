@@ -21,6 +21,7 @@ public class CustomerOrder {
     private String gateName;
     private String windowId;
     private String windowLabel;
+    private String gateWindowId;
     private Integer windowStartMinute;
     private Integer windowEndMinute;
     private int placedAtMinute = 0;
@@ -66,6 +67,8 @@ public class CustomerOrder {
     public void setWindowId(String windowId) { this.windowId = windowId; }
     public String getWindowLabel() { return windowLabel; }
     public void setWindowLabel(String windowLabel) { this.windowLabel = windowLabel; }
+    public String getGateWindowId() { return gateWindowId; }
+    public void setGateWindowId(String gateWindowId) { this.gateWindowId = gateWindowId; }
     public Integer getWindowStartMinute() { return windowStartMinute; }
     public void setWindowStartMinute(Integer windowStartMinute) { this.windowStartMinute = windowStartMinute; }
     public Integer getWindowEndMinute() { return windowEndMinute; }

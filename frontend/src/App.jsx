@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import AppShell from './layouts/AppShell';
 import LandingPage from './pages/LandingPage';
+import StudentWebPage from './pages/StudentWebPage';
+import StudentMobileLayout from './layouts/StudentMobileLayout';
 import {
   StudentHomePage,
   RestaurantDiscoveryPage,
@@ -31,6 +33,19 @@ function RouteLoader() {
   );
 }
 
+function StudentGateWindowsPage() {
+  return (
+    <StudentMobileLayout
+      title="Gate Windows"
+      subtitle="Join or create a campus window"
+      backTo="/student"
+      hideCartBar
+    >
+      <StudentWebPage embedded />
+    </StudentMobileLayout>
+  );
+}
+
 export default function App() {
   return (
     <AppProvider>
@@ -41,6 +56,7 @@ export default function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/chat" element={<HuddleChatPage />} />
               <Route path="/student" element={<StudentHomePage />} />
+              <Route path="/student/gate-windows" element={<StudentGateWindowsPage />} />
               <Route path="/student/restaurants" element={<RestaurantDiscoveryPage />} />
               <Route path="/student/restaurants/:id" element={<RestaurantMenuPage />} />
               <Route path="/student/cart" element={<CartCheckoutPage />} />

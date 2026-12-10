@@ -4,6 +4,22 @@ import { useLivePolling } from '../hooks/useLivePolling';
 
 const AppContext = createContext(null);
 
+const createEmptyCart = () => ({
+  restaurant: null,
+  items: [],
+  secondRestaurant: null,
+  secondItems: [],
+  deliveryMode: 'GATE_WINDOW',
+  gateId: 'GATE-KL-MAIN',
+  windowId: 'WIN-2030-2045',
+  windowLabel: '8:30 PM–8:45 PM',
+  paymentMethod: 'UPI',
+  useLiveSwiggyMcp: false,
+  swiggyAddressId: '',
+  couponDiscount: 0,
+  couponCode: '',
+});
+
 export function AppProvider({ children }) {
   const [mcpStatus, setMcpStatus] = useState({ connected: false, modeLabel: 'DEMO FALLBACK MODE' });
   const [simState, setSimState] = useState({
@@ -25,23 +41,25 @@ export function AppProvider({ children }) {
   });
   const [gates, setGates] = useState([]);
   const [restrictions, setRestrictions] = useState([]);
-  const [cart, setCart] = useState({
-    restaurant: null,
-    items: [],
-    secondRestaurant: null,
-    secondItems: [],
-    deliveryMode: 'GATE_WINDOW',
-    gateId: 'GATE-KL-MAIN',
-    windowId: 'WIN-2030-2045',
-    windowLabel: '8:30 PM–8:45 PM',
-    paymentMethod: 'UPI',
-    useLiveSwiggyMcp: false,
-    swiggyAddressId: '',
-    couponDiscount: 0,
-    couponCode: '',
-  });
+  const [cartsByStudent, setCartsByStudent] = useState(() => ({
+    'STU-ROHITH': createEmptyCart(),
+  }));
+  const [activeGateWindowId, setActiveGateWindowId] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [refreshTick, setRefreshTick] = useState(0);
+
+  const cart = cartsByStudent[activeStudent.id] || createEmptyCart();
+
+  const setCart = useCallback(
+    (updater) => {
+      setCartsByStudent((prev) => {
+        const current = prev[activeStudent.id] || createEmptyCart();
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return { ...prev, [activeStudent.id]: next };
+      });
+    },
+    [activeStudent.id]
+  );
 
   const triggerRefresh = useCallback(() => setRefreshTick((t) => t + 1), []);
 
@@ -159,6 +177,8 @@ export function AppProvider({ children }) {
         addToCart,
         updateCartQty,
         clearCart,
+        activeGateWindowId,
+        setActiveGateWindowId,
         notifications,
         refreshTick,
         triggerRefresh,

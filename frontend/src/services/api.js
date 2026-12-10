@@ -130,4 +130,14 @@ export const api = {
     request(`/huddle/pools/${encodeURIComponent(poolId)}/arrive`, { method: 'POST', body: JSON.stringify({ delayMinutes }) }),
   huddleTriggerMissed: () => request('/huddle/demo/trigger-missed', { method: 'POST' }),
   huddleTriggerFallback: () => request('/huddle/demo/trigger-fallback', { method: 'POST' }),
+
+  // Student Web Gate Windows (with 15-item cap & separate per-window group chat)
+  getStudentWindows: () => request('/student-windows'),
+  getStudentWindow: (id) => request(`/student-windows/${encodeURIComponent(id)}`),
+  createStudentWindow: (payload) => request('/student-windows', { method: 'POST', body: JSON.stringify(payload) }),
+  joinStudentWindow: (id, payload) =>
+    request(`/student-windows/${encodeURIComponent(id)}/join`, { method: 'POST', body: JSON.stringify(payload || {}) }),
+  getStudentWindowChat: (id) => request(`/student-windows/${encodeURIComponent(id)}/chat`),
+  sendStudentWindowChat: (id, payload) =>
+    request(`/student-windows/${encodeURIComponent(id)}/chat`, { method: 'POST', body: JSON.stringify(payload) }),
 };

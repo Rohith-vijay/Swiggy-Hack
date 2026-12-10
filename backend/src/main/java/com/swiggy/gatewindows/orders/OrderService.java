@@ -3,6 +3,8 @@ package com.swiggy.gatewindows.orders;
 import com.swiggy.gatewindows.batches.OptimizationOrchestratorService;
 import com.swiggy.gatewindows.campus.CampusGate;
 import com.swiggy.gatewindows.campus.CampusGateRepository;
+import com.swiggy.gatewindows.huddle.HuddleChatMessage;
+import com.swiggy.gatewindows.huddle.HuddleChatMessageRepository;
 import com.swiggy.gatewindows.mcp.SwiggyFoodService;
 import com.swiggy.gatewindows.riders.DeliveryStatusLog;
 import com.swiggy.gatewindows.riders.DeliveryStatusLogRepository;
@@ -10,6 +12,9 @@ import com.swiggy.gatewindows.riders.GateNotification;
 import com.swiggy.gatewindows.riders.GateNotificationRepository;
 import com.swiggy.gatewindows.windows.DeliveryWindow;
 import com.swiggy.gatewindows.windows.DeliveryWindowRepository;
+import com.swiggy.gatewindows.windows.StudentGateWindow;
+import com.swiggy.gatewindows.windows.StudentGateWindowRepository;
+import com.swiggy.gatewindows.windows.StudentGateWindowService;
 import com.swiggy.gatewindows.windows.WindowCapacityRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +33,9 @@ public class OrderService {
     private final GateNotificationRepository notificationRepository;
     private final OptimizationOrchestratorService orchestratorService;
     private final SwiggyFoodService swiggyFoodService;
+    private final StudentGateWindowRepository studentGateWindowRepository;
+    private final StudentGateWindowService studentGateWindowService;
+    private final HuddleChatMessageRepository chatMessageRepository;
 
     public OrderService(
             CustomerOrderRepository orderRepository,
@@ -38,7 +46,10 @@ public class OrderService {
             DeliveryStatusLogRepository statusLogRepository,
             GateNotificationRepository notificationRepository,
             OptimizationOrchestratorService orchestratorService,
-            SwiggyFoodService swiggyFoodService
+            SwiggyFoodService swiggyFoodService,
+            StudentGateWindowRepository studentGateWindowRepository,
+            StudentGateWindowService studentGateWindowService,
+            HuddleChatMessageRepository chatMessageRepository
     ) {
         this.orderRepository = orderRepository;
         this.restaurantRepository = restaurantRepository;
@@ -49,6 +60,9 @@ public class OrderService {
         this.notificationRepository = notificationRepository;
         this.orchestratorService = orchestratorService;
         this.swiggyFoodService = swiggyFoodService;
+        this.studentGateWindowRepository = studentGateWindowRepository;
+        this.studentGateWindowService = studentGateWindowService;
+        this.chatMessageRepository = chatMessageRepository;
     }
 
     public static class CreateOrderItem {
@@ -68,6 +82,7 @@ public class OrderService {
         public String deliveryMode = "GATE_WINDOW"; // GATE_WINDOW or ASAP
         public String gateId = "GATE-KL-MAIN";
         public String windowId = "WIN-2030-2045";
+        public String gateWindowId;
         public int placedAtMinute = 0;
         public String paymentMethod = "Cash";
         public boolean userConfirmed = false;
@@ -101,6 +116,35 @@ public class OrderService {
 
         CampusGate validatedGate = null;
         DeliveryWindow validatedWindow = null;
+        StudentGateWindow validatedStudentWindow = null;
+        int newItemsQty = req.items.stream().mapToInt(ci -> ci.quantity).sum();
+        int existingWindowItemsQty = 0;
+
+        if (req.gateWindowId != null && !req.gateWindowId.isBlank()) {
+            validatedStudentWindow = studentGateWindowRepository.findById(req.gateWindowId)
+                    .orElseThrow(() -> new IllegalArgumentException("Gate window not found: " + req.gateWindowId));
+            if ("TERMINATED".equals(validatedStudentWindow.getStatus())) {
+                throw new IllegalStateException("This gate window has been terminated and cannot accept orders.");
+            }
+            studentGateWindowService.assertStudentCanJoinWindow(req.studentId, validatedStudentWindow);
+            List<CustomerOrder> allGateOrders = orderRepository.findByDeliveryModeOrderByCreatedAtAsc("GATE_WINDOW");
+            existingWindowItemsQty = StudentGateWindowService.countOrderItems(
+                    StudentGateWindowService.ordersForWindow(validatedStudentWindow, allGateOrders));
+            int maxCap = validatedStudentWindow.getMaxItemCapacity() > 0
+                    ? validatedStudentWindow.getMaxItemCapacity() : StudentGateWindowService.MAX_INDIVIDUAL_ITEMS;
+            if (existingWindowItemsQty + newItemsQty > maxCap) {
+                int remaining = Math.max(0, maxCap - existingWindowItemsQty);
+                throw new IllegalStateException("Gate window item capacity exceeded (max " + maxCap
+                        + " individual food items). Only " + remaining + " item slot(s) remaining.");
+            }
+            if (req.gateId == null || req.gateId.isBlank()) {
+                req.gateId = validatedStudentWindow.getGateId();
+            }
+            if (req.windowId == null || req.windowId.isBlank()) {
+                req.windowId = validatedStudentWindow.getWindowId();
+            }
+        }
+
         if ("GATE_WINDOW".equals(req.deliveryMode)) {
             validatedGate = gateRepository.findById(req.gateId)
                     .orElseThrow(() -> new IllegalArgumentException("Invalid gate: " + req.gateId));
@@ -157,6 +201,7 @@ public class OrderService {
             order.setWindowLabel(window.getLabel());
             order.setWindowStartMinute(window.getStartMinuteOffset());
             order.setWindowEndMinute(window.getEndMinuteOffset());
+            order.setGateWindowId(validatedStudentWindow != null ? validatedStudentWindow.getId() : req.gateWindowId);
             order.setDeliveryFeeInr(45.0); // Updated to 41.0 when coordinated into multi-order batch
 
             capacityRepository.findByGateIdAndWindowId(gate.getId(), window.getId()).ifPresent(wc -> {
@@ -204,6 +249,42 @@ public class OrderService {
                 "Your order from " + order.getRestaurantName() + " is confirmed (" + order.getDeliveryMode() + ").",
                 "ORDER_PLACED"
         ));
+
+        if (validatedStudentWindow != null) {
+            Set<String> participants = new LinkedHashSet<>();
+            if (validatedStudentWindow.getParticipantIdsCsv() != null && !validatedStudentWindow.getParticipantIdsCsv().isBlank()) {
+                for (String pid : validatedStudentWindow.getParticipantIdsCsv().split(",")) {
+                    if (!pid.trim().isEmpty()) participants.add(pid.trim());
+                }
+            }
+            if (order.getStudentId() != null && !order.getStudentId().isBlank()) {
+                participants.add(order.getStudentId());
+            }
+            validatedStudentWindow.setParticipantIdsCsv(String.join(",", participants));
+            int updatedCount = existingWindowItemsQty + newItemsQty;
+            int maxCap = validatedStudentWindow.getMaxItemCapacity() > 0
+                    ? validatedStudentWindow.getMaxItemCapacity() : StudentGateWindowService.MAX_INDIVIDUAL_ITEMS;
+            if (updatedCount >= maxCap) {
+                validatedStudentWindow.setStatus("FULL");
+            }
+            studentGateWindowRepository.save(validatedStudentWindow);
+
+            String itemsText = req.items.stream()
+                    .map(ci -> ci.quantity + "× " + ci.itemName)
+                    .reduce((a, b) -> a + ", " + b)
+                    .orElse(newItemsQty + " item(s)");
+            chatMessageRepository.save(new HuddleChatMessage(
+                    "CHAT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(),
+                    validatedStudentWindow.getChatGroupId(),
+                    "Huddle Bot",
+                    "BOT",
+                    "ORDER_PLACED",
+                    String.format("%s placed an individual order from %s: %s (₹%.0f). Window capacity: %d/%d items.",
+                            order.getStudentName(), order.getRestaurantName(), itemsText, order.getTotalPayableInr(),
+                            updatedCount, maxCap),
+                    updatedCount + "/" + maxCap + " items"
+            ));
+        }
 
         if (req.autoOptimize && "GATE_WINDOW".equals(req.deliveryMode)) {
             orchestratorService.runOptimization("auto", null, null);
