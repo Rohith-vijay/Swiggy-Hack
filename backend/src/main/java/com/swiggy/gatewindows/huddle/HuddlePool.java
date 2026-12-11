@@ -17,7 +17,7 @@ public class HuddlePool {
     private int endMinuteOffset;
     private int cutoffMinuteOffset;
     private int minPoolSize = 3;
-    private String status = "OPEN"; // OPEN, CUTOFF, OPTIMISED, ORDERED, DISPATCHED, DELIVERED, MISSED, CREDITED, FALLBACK
+    private String status = "OPEN"; // OPEN, CUTOFF, OPTIMISED, ORDERED, DISPATCHED, DELIVERED, MISSED, CREDITED, FALLBACK, CANCELLED
     private String triggerSource = "MANUAL"; // MANUAL or MESS_GAP
     private String primaryRestaurantId;
     private String primaryRestaurantName;
@@ -56,6 +56,12 @@ public class HuddlePool {
     private String statusTrail;
     @Column(name = "quote_v2", length = 16000)
     private String quoteJson;
+    /** Simulated "now" for this window, minutes from 8:00 PM. */
+    private Integer clockMinute;
+    /** Per restaurant: LOCKED (cutoff reached) or SENT (order sent after the pay window), with the minute. */
+    @Column(name = "restaurant_state_v1", length = 8000)
+    private String restaurantStateJson;
+    private Integer pickupCount;
 
     public HuddlePool() {}
 
@@ -143,4 +149,10 @@ public class HuddlePool {
     public void setStatusTrail(String statusTrail) { this.statusTrail = statusTrail; }
     public String getQuoteJson() { return quoteJson; }
     public void setQuoteJson(String quoteJson) { this.quoteJson = quoteJson; }
+    public Integer getClockMinute() { return clockMinute; }
+    public void setClockMinute(Integer clockMinute) { this.clockMinute = clockMinute; }
+    public String getRestaurantStateJson() { return restaurantStateJson; }
+    public void setRestaurantStateJson(String restaurantStateJson) { this.restaurantStateJson = restaurantStateJson; }
+    public Integer getPickupCount() { return pickupCount; }
+    public void setPickupCount(Integer pickupCount) { this.pickupCount = pickupCount; }
 }

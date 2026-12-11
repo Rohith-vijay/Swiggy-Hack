@@ -1,3 +1,7 @@
+/**
+ * LEGACY: the old individual-order Gate Windows page (fixed ₹45 fee, headcount caps). It is no longer routed;
+ * /student/gate-windows now renders StudentPooledPage, which uses the same pooled windows as the group chat.
+ */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {

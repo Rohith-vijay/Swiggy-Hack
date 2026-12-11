@@ -129,9 +129,24 @@ export const api = {
   huddleArrive: (poolId, delayMinutes) =>
     request(`/huddle/pools/${encodeURIComponent(poolId)}/arrive`, { method: 'POST', body: JSON.stringify({ delayMinutes }) }),
   huddleTriggerMissed: () => request('/huddle/demo/trigger-missed', { method: 'POST' }),
+  huddleTriggerHundred: () => request('/huddle/demo/trigger-hundred', { method: 'POST' }),
+  huddleClock: (poolId, minutes) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/clock`, { method: 'POST', body: JSON.stringify({ minutes }) }),
+  huddleNextEvent: (poolId) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/clock`, { method: 'POST', body: JSON.stringify({ nextEvent: true }) }),
+  huddleFallbackChoice: (poolId, memberId, choice) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/fallback-choice`, { method: 'POST', body: JSON.stringify({ memberId, choice }) }),
+  huddleUnavailable: (poolId, payload) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/unavailable`, { method: 'POST', body: JSON.stringify(payload) }),
+  huddleResolveLine: (poolId, lineId, action, menuItemId) =>
+    request(`/huddle/pools/${encodeURIComponent(poolId)}/lines/${encodeURIComponent(lineId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ action, menuItemId }),
+    }),
+  huddlePayAll: (poolId) => request(`/huddle/pools/${encodeURIComponent(poolId)}/pay-all`, { method: 'POST' }),
   huddleTriggerFallback: () => request('/huddle/demo/trigger-fallback', { method: 'POST' }),
 
-  // Student Web Gate Windows (with 15-item cap & separate per-window group chat)
+  // Older Student Web window rooms (no caps; the Student Web page now uses the pooled Huddle windows above)
   getStudentWindows: () => request('/student-windows'),
   getStudentWindow: (id) => request(`/student-windows/${encodeURIComponent(id)}`),
   createStudentWindow: (payload) => request('/student-windows', { method: 'POST', body: JSON.stringify(payload) }),

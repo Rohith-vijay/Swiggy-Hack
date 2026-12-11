@@ -34,7 +34,7 @@ public class HuddleController {
                                          @RequestParam(defaultValue = "2") int restaurants,
                                          @RequestParam(defaultValue = "2") int secondMembers) {
         var cfg = config.current();
-        int m = Math.max(2, Math.min(40, members));
+        int m = Math.max(2, Math.min(200, members));
         boolean two = restaurants > 1;
         int second = two ? Math.max(HuddlePricingService.SECOND_RESTAURANT_MIN_MEMBERS, Math.min(m, secondMembers)) : 0;
         List<CartLine> lines = new ArrayList<>();
@@ -43,9 +43,9 @@ public class HuddleController {
                     cfg.illustrativeOrderValueInr, false));
         }
         WindowPrice price = pricing.price(lines, "A", false, Map.of());
-        int runs = (int) Math.ceil(m / (double) cfg.maxItemsPerRun);
-        int pickups = Math.max(runs, (int) lines.stream().map(CartLine::restaurantId).distinct().count());
-        Map<String, Object> out = new LinkedHashMap<>(pricing.economics(price, runs,
+        int runs = price.plan().runs();
+        int pickups = price.plan().pickups();
+        Map<String, Object> out = new LinkedHashMap<>(pricing.economics(price, runs, pickups,
                 pricing.riderPay(runs, pickups, m), 0.0, 0));
         out.put("memberPrices", price.members());
         out.put("secondMembers", second);
@@ -184,6 +184,42 @@ public class HuddleController {
         String code = body.get("code") != null ? String.valueOf(body.get("code")) : "";
         String collectorMemberId = body.get("collectorMemberId") != null ? String.valueOf(body.get("collectorMemberId")) : null;
         return huddleService.verifyPickup(poolId, memberId, code, collectorMemberId);
+    }
+
+    @PostMapping("/pools/{poolId}/clock")
+    public Map<String, Object> advanceClock(@PathVariable String poolId,
+                                            @RequestBody(required = false) Map<String, Object> body) {
+        if (body != null && Boolean.TRUE.equals(body.get("nextEvent"))) {
+            return huddleService.advanceToNextEvent(poolId);
+        }
+        int minutes = body != null && body.get("minutes") instanceof Number n ? n.intValue() : 5;
+        return huddleService.advanceClock(poolId, minutes);
+    }
+
+    @PostMapping("/pools/{poolId}/fallback-choice")
+    public Map<String, Object> fallbackChoice(@PathVariable String poolId, @RequestBody Map<String, String> body) {
+        return huddleService.chooseFallback(poolId, body.get("memberId"), body.getOrDefault("choice", "CANCEL"));
+    }
+
+    @PostMapping("/pools/{poolId}/unavailable")
+    public Map<String, Object> markUnavailable(@PathVariable String poolId, @RequestBody Map<String, String> body) {
+        return huddleService.markUnavailable(poolId, body.get("restaurantId"), body.get("menuItemId"));
+    }
+
+    @PostMapping("/pools/{poolId}/lines/{lineId}/resolve")
+    public Map<String, Object> resolveUnavailable(@PathVariable String poolId, @PathVariable String lineId,
+                                                  @RequestBody Map<String, String> body) {
+        return huddleService.resolveUnavailable(poolId, lineId, body.getOrDefault("action", "REFUND"), body.get("menuItemId"));
+    }
+
+    @PostMapping("/pools/{poolId}/pay-all")
+    public Map<String, Object> payAll(@PathVariable String poolId) {
+        return huddleService.payAllForDemo(poolId);
+    }
+
+    @PostMapping("/demo/trigger-hundred")
+    public Map<String, Object> triggerHundredDemo() {
+        return huddleService.triggerDemoHundredScenario();
     }
 
     @PostMapping("/demo/trigger-missed")

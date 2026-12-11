@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import ChatPanel from '../components/huddle/ChatPanel';
 import WindowCard from '../components/huddle/WindowCard';
 import { CollectCard, PayCard, RunsCard } from '../components/huddle/AfterCutoff';
+import { MemberStatusCard } from '../components/huddle/MemberStatus';
 import { Button, Card, rupees } from '../components/huddle/ui';
 
 const PERSONAS = [
@@ -20,10 +21,13 @@ const STEPS = ['Mess vote', 'Order', 'Cutoff', 'Pay', 'Collect'];
 
 function stepFor(entry) {
   if (!entry) return 0;
-  const { pool, payments } = entry;
-  if (pool.status === 'OPEN') return 1;
-  if (['CUTOFF', 'OPTIMISED', 'FALLBACK'].includes(pool.status)) return 2;
-  if (pool.status === 'ORDERED' && payments.some((p) => p.status !== 'HOST_CONFIRMED')) return 3;
+  const { pool, payments, memberStates = [] } = entry;
+  const payDue = memberStates.some((m) => m.status === 'CONFIRMED');
+  const paid = memberStates.some((m) => !String(m.memberId).startsWith('SIM-') && m.status === 'PAID');
+  if (pool.status === 'OPEN') return payDue || paid ? 3 : 1;
+  if (['CUTOFF', 'OPTIMISED'].includes(pool.status)) return payDue ? 3 : 2;
+  if (['FALLBACK', 'CANCELLED'].includes(pool.status)) return 2;
+  if (pool.status === 'ORDERED' && payments.some((p) => p.status === 'PENDING')) return 3;
   if (
     pool.status === 'DELIVERED' ||
     pool.runnerStatus === 'COLLECTED' ||
@@ -123,31 +127,67 @@ function NextStep({ entry, state, run, busy }) {
     );
   }
   const { pool, lines, times, quotes } = entry;
-  if (pool.status === 'FALLBACK') {
+  if (pool.status === 'FALLBACK' || pool.status === 'CANCELLED') {
     return (
-      <Card title="Not enough people: normal delivery">
-        <p className="text-sm text-slate-700">{pool.fallbackReason}</p>
+      <Card title="Too few joined by cutoff">
+        <p className="text-sm text-slate-700">
+          {pool.fallbackReason || 'Fewer than the minimum joined.'} Each student chooses below: normal delivery at the price shown,
+          or cancel for free.
+        </p>
       </Card>
     );
   }
-  if (pool.status !== 'OPEN' && pool.status !== 'OPTIMISED') return null;
+  if (!['OPEN', 'CUTOFF', 'OPTIMISED'].includes(pool.status)) return null;
   const empty = lines.length === 0;
+  const payDue = (entry.memberStates || []).some((m) => m.status === 'CONFIRMED');
+  const anyLocked = (entry.restaurants || []).some((r) => r.state !== 'OPEN' && r.members > 0);
+  const realMembers = (entry.memberStates || []).filter((m) => !String(m.memberId).startsWith('SIM-'));
+  const allPaid = realMembers.length > 0 && realMembers.every((m) => ['PAID', 'PREPARING', 'ON_THE_WAY'].includes(m.status));
+  const stillOpen = (entry.restaurants || []).filter((r) => r.state === 'OPEN');
+  const payBys = [...new Set(realMembers.filter((m) => m.payBy).map((m) => m.payBy))];
+  const waitingFor = [];
+  if (payDue) waitingFor.push(`payments (due by ${payBys.join(', ')})`);
+  else if (allPaid && payBys.length) waitingFor.push(`the pay window to end (${payBys.join(', ')}), then each restaurant's order is sent`);
+  if (stillOpen.length) {
+    waitingFor.push(
+      `${stillOpen.map((r) => `${r.name} (closes ${r.cutoff})`).join(', ')} to close; rider runs are planned once every restaurant has closed`,
+    );
+  }
   return (
-    <Card title={pool.status === 'OPEN' ? 'Next: close orders' : 'Next: host confirms the order'}>
+    <Card title={pool.status === 'OPEN' && !anyLocked ? 'Next: restaurants close one by one' : 'Next: pay, then orders go out'}>
+      <p className="text-xs text-slate-600">
+        Each restaurant locks at its own cutoff and its list is sent whatever the headcount. Confirmed students then have{' '}
+        {entry.payWindowMinutes || 5} minutes to pay; anyone unpaid is dropped before the order is sent.
+      </p>
+      {anyLocked && pool.status === 'OPEN' && (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-950">
+          {allPaid && <p className="font-semibold">Everyone has paid. Nothing more to do but move the clock.</p>}
+          {waitingFor.length > 0 && <p>Waiting for: {waitingFor.join('; and ')}.</p>}
+          <p className="mt-1 text-xs text-orange-900">
+            The window runs on a simulated clock. Press the orange button repeatedly: each press jumps to the next event, until
+            the rider runs and money breakdown appear.
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {pool.status === 'OPEN' && (
           <>
-            <Button variant="primary" disabled={busy || empty} onClick={() => run(() => api.huddleCutoff(pool.id))}>
-              Skip to {times.cutoff} cutoff
+            <Button variant="primary" disabled={busy || empty || !times.nextEvent} onClick={() => run(() => api.huddleNextEvent(pool.id))}>
+              Skip to next event{times.nextEvent ? ` (${times.nextEvent})` : ''}
             </Button>
             <Button disabled={busy} onClick={() => run(() => api.huddleSimJoins(pool.id, 4))}>
               Add 4 simulated neighbours
             </Button>
           </>
         )}
-        {pool.status === 'OPTIMISED' && (
+        {payDue && (
+          <Button disabled={busy} onClick={() => run(() => api.huddlePayAll(pool.id))}>
+            Demo: everyone pays
+          </Button>
+        )}
+        {['CUTOFF', 'OPTIMISED'].includes(pool.status) && (
           <Button variant="primary" disabled={busy} onClick={() => run(() => api.huddleConfirmDryRun(pool.id))}>
-            Host confirms (dry run)
+            Close pay window and send orders (dry run)
           </Button>
         )}
         {pool.dataSource === 'SWIGGY_MCP_LIVE' && (
@@ -258,6 +298,9 @@ export default function HuddleChatPage() {
           <SwiggySource catalog={state.catalog} run={run} busy={busy} />
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button small disabled={busy} onClick={() => run(() => api.huddleTriggerHundred())}>
+            Show a 100-person window
+          </Button>
           <Button small disabled={busy} onClick={() => run(() => api.huddleTriggerMissed())}>
             Show a late window
           </Button>
@@ -313,6 +356,7 @@ export default function HuddleChatPage() {
           <NextStep entry={entry} state={state} run={run} busy={busy} />
           {entry && (
             <>
+              <MemberStatusCard entry={entry} persona={persona} run={run} busy={busy} />
               <PayCard entry={entry} host={state.host} run={run} busy={busy} />
               <CollectCard entry={entry} persona={persona} run={run} busy={busy} />
               <RunsCard entry={entry} />

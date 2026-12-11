@@ -267,16 +267,14 @@ public class OptimizationOrchestratorService {
                             if (!"AT_CAMPUS_GATE".equals(ord.getStatus()) && !"DELIVERED".equals(ord.getStatus())) {
                                 ord.setStatus("BATCH_ASSIGNED");
                             }
+                            // The old "₹41 if coordinated / ₹4 credit" pricing is gone: batching here only plans
+                            // rider routes. Pooled windows are priced by HuddlePricingService.
                             if (isCoordinated) {
-                                ord.setStudentDiscountInr(4.0);
-                                ord.setDeliveryFeeInr(41.0);
-                                ord.setTotalPayableInr(round2(ord.getItemTotalInr() + ord.getTaxesInr() + 41.0));
                                 ord.setSplitReason(null);
-                            } else {
-                                ord.setStudentDiscountInr(0.0);
-                                ord.setDeliveryFeeInr(45.0);
-                                ord.setTotalPayableInr(round2(ord.getItemTotalInr() + ord.getTaxesInr() + 45.0));
                             }
+                            ord.setStudentDiscountInr(0.0);
+                            ord.setDeliveryFeeInr(45.0);
+                            ord.setTotalPayableInr(round2(ord.getItemTotalInr() + ord.getTaxesInr() + 45.0));
                             orderRepository.save(ord);
 
                             if (wasUnassigned) {

@@ -7,7 +7,7 @@ const LINES = [
   { who: 'Rohith', text: 'get me a chicken biryani no raita' },
   { who: 'Sneha', text: 'can i get a farmhouse pizza?', note: 'Second restaurant: waits for one more.' },
   { who: 'Meghana', text: 'same pizza for me', note: 'Unlocks it.' },
-  { who: 'Sai Teja', text: 'i want a paneer tikka roll', note: 'A third restaurant is refused.' },
+  { who: 'Sai Teja', text: 'i want a paneer tikka roll', note: 'A third restaurant waits for one more person, like the second.' },
   { who: 'Pooja', text: 'count me in, add a chicken 65 and a coke' },
   { who: 'Mobina', text: 'how much do I pay?', note: 'Next: neighbours, cutoff, pay and collect on the right.' },
   { who: 'Sai Teja', text: 'anyone up for rolls at 10?', note: 'After collecting: a second, late-night window.' },

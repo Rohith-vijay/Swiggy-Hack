@@ -28,16 +28,18 @@ class HuddleWindowsTests {
 
     @Test
     void pricingEngineDropsFeeWithPoolSizeAndRespectsFloor() {
-        assertEquals(65.0, pricingService.fee(1, List.of(1)));  // 30 + 35, no cap any more
-        assertEquals(33.0, pricingService.fee(2, List.of(2)));  // ceil(32.5)
-        assertEquals(22.0, pricingService.fee(3, List.of(3)));  // ceil(21.67)
-        assertEquals(15.0, pricingService.fee(8, List.of(8)));  // ceil(8.13), ₹15 floor
-        // 8 members, 6 at the first restaurant and 2 at the second: each pays their own pickup.
-        assertEquals(15.0, pricingService.fee(8, List.of(6)));
-        assertEquals(22.0, pricingService.fee(8, List.of(2)));  // ceil(3.75 + 17.5)
+        // Alone the cost share (₹30 run + ₹35 pickup) is above the ₹45 solo fee: no saving, pay the cost.
+        assertEquals(65.0, pricingService.fee(1, List.of(1)));
+        // Otherwise fee = ₹45 solo − 60% of (₹45 − cost share), rounded up.
+        assertEquals(38.0, pricingService.fee(2, List.of(2)));  // share 32.5 → 45 − 7.5
+        assertEquals(31.0, pricingService.fee(3, List.of(3)));  // share 21.67 → 45 − 14
+        assertEquals(23.0, pricingService.fee(8, List.of(8)));  // share 8.13 → 45 − 22.13
+        // 8 members, 6 at the first restaurant and 2 at the second: each pays their own pickup share.
+        assertTrue(pricingService.fee(8, List.of(2)) > pricingService.fee(8, List.of(6)));
         // Fees cover rider pay plus the runner reward from the minimum pool upwards.
-        assertTrue(3 * 22.0 >= pricingService.riderPay(1, 1, 3) + 15);
-        assertTrue(6 * 15.0 + 2 * 22.0 >= pricingService.riderPay(1, 2, 8) + 15);
+        assertTrue(3 * 31.0 >= pricingService.riderPay(1, 1, 3) + 15);
+        assertTrue(6 * pricingService.fee(8, List.of(6)) + 2 * pricingService.fee(8, List.of(2))
+                >= pricingService.riderPay(1, 2, 8) + 15);
 
         assertEquals("Illustrative assumption (config-driven)", pricingService.buildFeeLadder(2).get("label"));
     }
@@ -73,8 +75,8 @@ class HuddleWindowsTests {
         var members = (List<HuddlePricingService.MemberPrice>) firstPool(state).get("members");
         var pending = (List<HuddlePricingService.Pending>) firstPool(state).get("pending");
         assertEquals(3, members.size());
-        assertTrue(members.stream().allMatch(m -> m.feeInr() == 22.0));
-        assertEquals(25.0, pending.get(0).extraDeliveryInr());  // ceil(30/4 + 35/2)
+        assertTrue(members.stream().allMatch(m -> m.feeInr() == 31.0));
+        assertEquals(33.0, pending.get(0).extraDeliveryInr());  // share 7.5 + 17.5 = 25 → 45 − 12
         assertEquals(17.58, pending.get(0).platformFeeInr(), 0.001);
         assertNull(((HuddlePool) firstPool(state).get("pool")).getSecondRestaurantId());
 
@@ -82,9 +84,9 @@ class HuddleWindowsTests {
         state = huddleService.processChatCommand("STU-ROHITH", "Rohith", id, "1 farmhouse pizza", "REST-B");
         members = (List<HuddlePricingService.MemberPrice>) firstPool(state).get("members");
         assertTrue(((List<?>) firstPool(state).get("pending")).isEmpty());
-        assertEquals(20.0, feeOf(members, "STU-MOBINA"));
-        assertEquals(25.0, feeOf(members, "STU-MEGHANA"));
-        assertEquals(37.0, feeOf(members, "STU-ROHITH"));  // pays a share of both pickups
+        assertEquals(30.0, feeOf(members, "STU-MOBINA"));    // was 31: only gets cheaper
+        assertEquals(33.0, feeOf(members, "STU-MEGHANA"));   // exactly the extra she was quoted
+        assertEquals(58.0, feeOf(members, "STU-ROHITH"));    // two carts: shares both pickups, saves vs ₹90 alone
 
         // Rohith drops the pizza: it locks again, and Meghana's order is left out at cutoff.
         var lines = (List<HuddleOrderLine>) firstPool(state).get("lines");
@@ -125,12 +127,15 @@ class HuddleWindowsTests {
 
         var lines = (List<HuddleOrderLine>) firstPool(state).get("lines");
         assertEquals(List.of("Chicken 65", "Coke 300ml", "Farmhouse Wood-Fired Pizza", "Farmhouse Wood-Fired Pizza",
-                "Hyderabadi Chicken Dum Biryani"), lines.stream().map(HuddleOrderLine::getItemName).sorted().toList());
+                "Hyderabadi Chicken Dum Biryani"), lines.stream().filter(l -> !l.getMemberId().equals("STU-SAITEJA"))
+                .map(HuddleOrderLine::getItemName).sorted().toList());
         assertEquals("no raita", lines.get(0).getNotes());
-        assertTrue(lines.stream().noneMatch(l -> l.getMemberId().equals("STU-SAITEJA")), "no third restaurant");
+        // A third restaurant is allowed now (route limit is 4); alone it waits for a second person.
+        var pending = (List<HuddlePricingService.Pending>) firstPool(state).get("pending");
+        assertTrue(pending.stream().anyMatch(p -> p.memberId().equals("STU-SAITEJA")));
 
         state = huddleService.processChatCommand("STU-POOJA", "Pooja", id, "count me out", null);
-        assertEquals(3, ((List<?>) firstPool(state).get("lines")).size());
+        assertEquals(4, ((List<?>) firstPool(state).get("lines")).size());
 
         state = huddleService.processChatCommand("STU-SAITEJA", "Sai Teja", id, "anyone up for rolls at 10?", null);
         var pools = (List<Map<String, Object>>) state.get("pools");
@@ -190,22 +195,25 @@ class HuddleWindowsTests {
         assertEquals(5, lines.size());
         assertTrue(lines.stream().anyMatch(HuddleOrderLine::isSecondRestaurant));
 
-        // 3. Cutoff + Optimizer (F9) -> Dry-Run Confirm + Split Pay (F6) -> Floor Runner (F7)
-        huddleService.triggerCutoffAndOptimize(pool.getId());
+        // 3. Cutoff confirms everyone and opens the pay window; paying before ordering (F6); floor runner (F7)
+        state = huddleService.triggerCutoffAndOptimize(pool.getId());
+        List<HuddlePayment> payments = (List<HuddlePayment>) firstPool(state).get("payments");
+        assertEquals(4, payments.size());
+        assertTrue(payments.stream().allMatch(p -> p.getUpiDeepLink().startsWith("upi://pay?")));
+        assertThrows(IllegalStateException.class,
+                () -> huddleService.updatePaymentStatus(payments.get(0).getId(), "HOST_CONFIRMED"));
+        payments.forEach(p -> huddleService.updatePaymentStatus(p.getId(), "MARKED_PAID"));
         state = huddleService.hostConfirmDryRunAndGenerateSplitPay(pool.getId());
         pools = (List<Map<String, Object>>) state.get("pools");
         HuddlePool orderedPool = (HuddlePool) pools.get(0).get("pool");
         assertEquals("ORDERED", orderedPool.getStatus());
         assertTrue(orderedPool.isDryRun());
-        List<HuddlePayment> payments = (List<HuddlePayment>) pools.get(0).get("payments");
-        assertEquals(4, payments.size());
-        assertTrue(payments.stream().allMatch(p -> p.getUpiDeepLink().startsWith("upi://pay?")));
 
         // Steps cannot be skipped or repeated.
         String id = pool.getId();
         assertThrows(IllegalStateException.class, () -> huddleService.triggerCutoffAndOptimize(id));
         assertThrows(IllegalStateException.class,
-                () -> huddleService.updatePaymentStatus(payments.get(0).getId(), "HOST_CONFIRMED"));
+                () -> huddleService.updatePaymentStatus(payments.get(0).getId(), "MARKED_PAID"));
 
         // Per-member 4-digit secret codes are generated, and cannot be collected before arrival.
         List<GateHandover> handovers = (List<GateHandover>) pools.get(0).get("handovers");
@@ -219,7 +227,7 @@ class HuddleWindowsTests {
         huddleService.dispatch(id);
         huddleService.arrive(id, 0);
 
-        // Wrong secret code is rejected; entrusting -> switching delegate or switching back to self rotates secret code; Mobina collects within 1-min grace (₹0 fee).
+        // Wrong secret code is rejected; entrusting -> switching delegate or switching back to self rotates secret code.
         assertThrows(IllegalStateException.class,
                 () -> huddleService.verifyPickup(id, "STU-ROHITH", "0000", "STU-ROHITH"));
         huddleService.delegatePickup(id, "STU-ROHITH", "STU-SNEHA");
@@ -236,19 +244,22 @@ class HuddleWindowsTests {
         // Pool is still DISPATCHED until all 4 members collect.
         assertEquals("DISPATCHED", ((HuddlePool) pools.get(0).get("pool")).getStatus());
 
-        // Meantime Mobina & Meghana collect within 1-min grace (₹0); then server clock advances +4 min so Sneha pays (4 - 1) * ₹2 = ₹6.
+        // Mobina and Meghana collect; Sneha is 6 minutes late, past the 5-minute grace. No fine: her bag
+        // goes to the floor runner (Mobina, the first delegate) and she still collects it with her code.
         for (GateHandover h : handovers) {
             if ("STU-ROHITH".equals(h.getMemberId()) || "STU-SNEHA".equals(h.getMemberId())) continue;
             state = huddleService.verifyPickup(id, h.getMemberId(), h.getSecretCode(), h.getMemberId());
         }
-        huddleService.advanceSimulatedGateClock(id, 4);
+        state = huddleService.advanceSimulatedGateClock(id, 6);
+        assertEquals("WITH_RUNNER", ((List<GateHandover>) firstPool(state).get("handovers")).stream()
+                .filter(h -> "STU-SNEHA".equals(h.getMemberId())).findFirst().orElseThrow().getBagLocation());
         GateHandover snehaHandover = handovers.stream().filter(h -> "STU-SNEHA".equals(h.getMemberId())).findFirst().orElseThrow();
         state = huddleService.verifyPickup(id, "STU-SNEHA", snehaHandover.getSecretCode(), "STU-SNEHA");
         pools = (List<Map<String, Object>>) state.get("pools");
         assertEquals("DELIVERED", ((HuddlePool) pools.get(0).get("pool")).getStatus());
         List<GateHandover> doneHandovers = (List<GateHandover>) pools.get(0).get("handovers");
         GateHandover snehaDone = doneHandovers.stream().filter(h -> "STU-SNEHA".equals(h.getMemberId())).findFirst().orElseThrow();
-        assertEquals(6.0, snehaDone.getLateFeeInr(), 0.001);
+        assertEquals(0.0, snehaDone.getLateFeeInr(), 0.001);
         GateHandover rohithDone = doneHandovers.stream().filter(h -> "STU-ROHITH".equals(h.getMemberId())).findFirst().orElseThrow();
         assertEquals(0.0, rohithDone.getLateFeeInr(), 0.001);
         assertEquals("STU-MOBINA", rohithDone.getCollectedByMemberId());
@@ -281,6 +292,8 @@ class HuddleWindowsTests {
 
         huddleService.processChatCommand("STU-ROHITH", "Rohith", pool.getId(), "1 farmhouse pizza", null);
         huddleService.simulateExternalJoins(pool.getId(), 7);
+        huddleService.triggerCutoffAndOptimize(pool.getId());
+        huddleService.payAllForDemo(pool.getId());
         state = huddleService.hostConfirmDryRunAndGenerateSplitPay(pool.getId());
         Map<String, Object> row = ((List<Map<String, Object>>) state.get("pools")).get(0);
         assertEquals(8, row.get("effectiveMembers"));

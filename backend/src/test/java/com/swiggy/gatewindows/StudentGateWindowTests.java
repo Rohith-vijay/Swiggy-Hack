@@ -115,104 +115,54 @@ class StudentGateWindowTests {
 
     @Test
     @SuppressWarnings("unchecked")
-    void createJoinSeparateChatAndEnforceFifteenItemCapacity() {
+    void windowsHaveSeparateChatsAndNoHeadcountOrItemCap() {
         demoSeeder.resetDemoState();
         huddleService.resetForDemo(true);
 
-        List<Map<String, Object>> initial = windowService.listWindows();
-        assertFalse(initial.isEmpty());
-        assertEquals(15, initial.get(0).get("maxItemCapacity"));
-
-        // Create two separate gate windows
         Map<String, Object> first = windowService.createWindow(
                 "GATE-KL-NORTH", "WIN-2100-2115", 60, "North Gate Dinner", "TEST-HOST-A", "Test Host A");
-        Map<String, Object> firstWin = (Map<String, Object>) first.get("window");
-        String firstId = (String) firstWin.get("id");
-
+        String firstId = (String) ((Map<String, Object>) first.get("window")).get("id");
         Map<String, Object> second = windowService.createWindow(
                 "GATE-KL-SOUTH", null, 120, "South Gate Late Snacks", "TEST-HOST-B", "Test Host B");
-        Map<String, Object> secondWin = (Map<String, Object>) second.get("window");
-        String secondId = (String) secondWin.get("id");
+        String secondId = (String) ((Map<String, Object>) second.get("window")).get("id");
+        assertNotEquals(((Map<String, Object>) first.get("window")).get("chatGroupId"),
+                ((Map<String, Object>) second.get("window")).get("chatGroupId"));
 
-        assertNotEquals(firstWin.get("chatGroupId"), secondWin.get("chatGroupId"));
-        Map<String, Object> listedFirstWindow = windowService.listWindows().stream()
-                .filter(w -> firstId.equals(w.get("id")))
-                .findFirst()
-                .orElseThrow();
-        assertEquals(1, listedFirstWindow.get("participantCount"));
-        assertEquals(14, listedFirstWindow.get("remainingParticipantCapacity"));
-        assertEquals(15, listedFirstWindow.get("remainingItemCapacity"));
-
-        // Join first window and chat separately in each window
-        windowService.joinWindow(firstId, "TEST-JOINER-A", "Test Joiner A");
-        for (int i = 0; i < 13; i++) {
-            windowService.joinWindow(firstId, "CAP-STUDENT-" + i, "Capacity Student " + i);
+        // Thirty students join: nobody is turned away and the chat never reports "full".
+        for (int i = 0; i < 30; i++) {
+            assertDoesNotThrow(() -> windowService.joinWindow(firstId, "NOCAP-" + Math.random(), "Student"));
         }
-        assertThrows(IllegalStateException.class,
-                () -> windowService.joinWindow(firstId, "CAP-STUDENT-OVER", "Over Capacity Student"));
-        windowService.postChat(firstId, "TEST-JOINER-A", "Test Joiner A", "Hey North Gate crew!");
+        windowService.postChat(firstId, "TEST-HOST-A", "Test Host A", "Hey North Gate crew!");
         windowService.postChat(secondId, "TEST-HOST-B", "Test Host B", "Anyone at South Gate?");
-
         List<HuddleChatMessage> firstChat = (List<HuddleChatMessage>) windowService.getChat(firstId).get("messages");
         List<HuddleChatMessage> secondChat = (List<HuddleChatMessage>) windowService.getChat(secondId).get("messages");
-        List<HuddleChatMessage> mainHuddleChat = (List<HuddleChatMessage>) huddleService.getState().get("chatMessages");
-
         assertTrue(firstChat.stream().anyMatch(m -> m.getMessageText().contains("Hey North Gate crew!")));
         assertFalse(firstChat.stream().anyMatch(m -> m.getMessageText().contains("Anyone at South Gate?")));
         assertTrue(secondChat.stream().anyMatch(m -> m.getMessageText().contains("Anyone at South Gate?")));
-        assertFalse(mainHuddleChat.stream().anyMatch(m -> m.getMessageText().contains("Hey North Gate crew!")));
+        assertTrue(firstChat.stream().noneMatch(m -> m.getMessageText().toLowerCase().contains("max capacity")));
 
-        // Place individual order for 14 items (within 15 cap)
-        OrderService.CreateOrderRequest req14 = new OrderService.CreateOrderRequest();
-        req14.clientRequestId = "CAP-TEST-14";
-        req14.studentId = "TEST-HOST-A";
-        req14.studentName = "Test Host A";
-        req14.restaurantId = "REST-A";
-        req14.deliveryMode = "GATE_WINDOW";
-        req14.gateId = "GATE-KL-NORTH";
-        req14.windowId = "WIN-2100-2115";
-        req14.gateWindowId = firstId;
-        req14.userConfirmed = true;
-        req14.autoOptimize = false;
-        OrderService.CreateOrderItem item14 = new OrderService.CreateOrderItem();
-        item14.menuItemId = "ITEM-A1";
-        item14.itemName = "Hyderabadi Chicken Dum Biryani";
-        item14.quantity = 14;
-        item14.unitPriceInr = 260;
-        req14.items = List.of(item14);
+        // Sixteen items in one order is fine: there is no 15-item cap any more.
+        OrderService.CreateOrderRequest req = new OrderService.CreateOrderRequest();
+        req.clientRequestId = "NOCAP-16";
+        req.studentId = "TEST-HOST-A";
+        req.studentName = "Test Host A";
+        req.restaurantId = "REST-A";
+        req.gateId = "GATE-KL-NORTH";
+        req.windowId = "WIN-2100-2115";
+        req.gateWindowId = firstId;
+        req.userConfirmed = true;
+        req.autoOptimize = false;
+        OrderService.CreateOrderItem item = new OrderService.CreateOrderItem();
+        item.menuItemId = "ITEM-A1";
+        item.itemName = "Hyderabadi Chicken Dum Biryani";
+        item.quantity = 16;
+        item.unitPriceInr = 260;
+        req.items = List.of(item);
+        assertDoesNotThrow(() -> orderService.placeOrder(req));
 
-        CustomerOrder placed = orderService.placeOrder(req14);
-        assertEquals(firstId, placed.getGateWindowId());
-
-        // Ordering 2 more items (14 + 2 = 16 > 15) must be rejected
-        OrderService.CreateOrderRequest req2 = new OrderService.CreateOrderRequest();
-        req2.clientRequestId = "CAP-TEST-2";
-        req2.studentId = "TEST-JOINER-A";
-        req2.studentName = "Test Joiner A";
-        req2.restaurantId = "REST-B";
-        req2.deliveryMode = "GATE_WINDOW";
-        req2.gateId = "GATE-KL-NORTH";
-        req2.windowId = "WIN-2100-2115";
-        req2.gateWindowId = firstId;
-        req2.userConfirmed = true;
-        req2.autoOptimize = false;
-        OrderService.CreateOrderItem item2 = new OrderService.CreateOrderItem();
-        item2.menuItemId = "ITEM-B1";
-        item2.itemName = "Farmhouse Wood-Fired Pizza";
-        item2.quantity = 2;
-        item2.unitPriceInr = 290;
-        req2.items = List.of(item2);
-
-        assertThrows(IllegalStateException.class, () -> orderService.placeOrder(req2));
-
-        // Ordering 1 more item (14 + 1 = 15) succeeds and marks window FULL
-        item2.quantity = 1;
-        req2.clientRequestId = "CAP-TEST-1";
-        orderService.placeOrder(req2);
-
-        Map<String, Object> updatedWin = (Map<String, Object>) windowService.getWindowDetail(firstId).get("window");
-        assertEquals(15, updatedWin.get("currentItemCount"));
-        assertEquals(0, updatedWin.get("remainingItemCapacity"));
-        assertEquals("FULL", updatedWin.get("status"));
+        Map<String, Object> win = (Map<String, Object>) windowService.getWindowDetail(firstId).get("window");
+        assertEquals("OPEN", win.get("status"));
+        assertEquals(31, win.get("participantCount"));
+        assertNull(win.get("maxItemCapacity"));
     }
 }

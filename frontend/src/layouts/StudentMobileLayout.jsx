@@ -21,8 +21,9 @@ export default function StudentMobileLayout({ title, subtitle, backTo, children,
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
       <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
-        <strong>Our earlier Gate Windows layer:</strong> each student orders alone and picks a 15-minute gate window. Its fees
-        belong to that model. Current pooled pricing is in <Link to="/chat" className="font-semibold underline">Group Chat</Link>.
+        <strong>One pooled window model:</strong> Student Web and{' '}
+        <Link to="/chat" className="font-semibold underline">Group Chat</Link> share the same windows, fees, gates and data. The
+        old individual-order Gate Windows pricing (₹45 base, ₹41 if coordinated) has been retired.
       </p>
       <div className="grid gap-6 lg:grid-cols-[410px_1fr] items-start">
         {/* Mobile Device Frame */}
@@ -118,17 +119,15 @@ export default function StudentMobileLayout({ title, subtitle, backTo, children,
               </span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Students place <strong>independent orders from any restaurant</strong> without organizing a group cart.
-              Selecting a 15-minute window gives Swiggy&apos;s batching engine an explicit coordination signal while protecting
-              curfew promises and food freshness (`≤ 20m` bag dwell).
+              Students join <strong>one pooled window</strong> per gate and time, the same windows as the group chat. There is
+              no headcount cap: the more who join, the less each pays.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
               <Link to="/student" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">1. Student Home</Link>
               <Link to="/student/restaurants" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">2. Discover Food</Link>
-              <Link to="/student/delivery-mode" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">3. Flexible Window</Link>
-              <Link to="/student/gate" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">4. Select Gate</Link>
-              <Link to="/student/window" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">5. Pick 15m Slot</Link>
-              <Link to="/student/orders" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">6. Track & Modify</Link>
+              <Link to="/student/gate-windows" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">3. Pooled Window</Link>
+              <Link to="/chat" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">4. Group Chat</Link>
+              <Link to="/student/orders" className="rounded-xl border border-slate-200 p-2.5 hover:border-[#FC8019] font-semibold">5. Track Orders</Link>
             </div>
           </div>
 

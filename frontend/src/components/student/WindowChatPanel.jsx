@@ -83,7 +83,7 @@ export default function WindowChatPanel({
         </div>
         <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
           <span>Chatting as <strong className="text-white">{activeStudent?.name}</strong></span>
-          <span>{windowData?.currentItemCount || 0}/{windowData?.maxItemCapacity || 15} items</span>
+          <span>{windowData?.currentItemCount || 0} items</span>
         </div>
       </div>
 

@@ -130,13 +130,6 @@ public class OrderService {
             List<CustomerOrder> allGateOrders = orderRepository.findByDeliveryModeOrderByCreatedAtAsc("GATE_WINDOW");
             existingWindowItemsQty = StudentGateWindowService.countOrderItems(
                     StudentGateWindowService.ordersForWindow(validatedStudentWindow, allGateOrders));
-            int maxCap = validatedStudentWindow.getMaxItemCapacity() > 0
-                    ? validatedStudentWindow.getMaxItemCapacity() : StudentGateWindowService.MAX_INDIVIDUAL_ITEMS;
-            if (existingWindowItemsQty + newItemsQty > maxCap) {
-                int remaining = Math.max(0, maxCap - existingWindowItemsQty);
-                throw new IllegalStateException("Gate window item capacity exceeded (max " + maxCap
-                        + " individual food items). Only " + remaining + " item slot(s) remaining.");
-            }
             if (req.gateId == null || req.gateId.isBlank()) {
                 req.gateId = validatedStudentWindow.getGateId();
             }
@@ -150,10 +143,7 @@ public class OrderService {
                     .orElseThrow(() -> new IllegalArgumentException("Invalid gate: " + req.gateId));
             validatedWindow = windowRepository.findById(req.windowId)
                     .orElseThrow(() -> new IllegalArgumentException("Invalid delivery window: " + req.windowId));
-            var capOpt = capacityRepository.findByGateIdAndWindowId(validatedGate.getId(), validatedWindow.getId());
-            if (capOpt.isPresent() && capOpt.get().getBookedOrders() >= capOpt.get().getMaxOrders()) {
-                throw new IllegalStateException("Selected delivery window is full. Please choose another slot or ASAP.");
-            }
+            // No "window full": a full rider bag adds another run to the same window.
         }
 
         Restaurant restaurant = restaurantRepository.findById(req.restaurantId).orElse(null);
@@ -202,7 +192,7 @@ public class OrderService {
             order.setWindowStartMinute(window.getStartMinuteOffset());
             order.setWindowEndMinute(window.getEndMinuteOffset());
             order.setGateWindowId(validatedStudentWindow != null ? validatedStudentWindow.getId() : req.gateWindowId);
-            order.setDeliveryFeeInr(45.0); // Updated to 41.0 when coordinated into multi-order batch
+            order.setDeliveryFeeInr(45.0); // normal delivery, illustrative; pooled windows are priced in Huddle
 
             capacityRepository.findByGateIdAndWindowId(gate.getId(), window.getId()).ifPresent(wc -> {
                 wc.setBookedOrders(wc.getBookedOrders() + 1);
@@ -223,7 +213,7 @@ public class OrderService {
         }
         order.setItems(itemEntities);
         order.setItemTotalInr(round2(itemTotal));
-        order.setTaxesInr(round2(itemTotal * 0.05));
+        order.setTaxesInr(0.0); // taxes and charges are not modelled in the prototype
         order.setStudentDiscountInr(0.0);
         order.setTotalPayableInr(round2(order.getItemTotalInr() + order.getTaxesInr() + order.getDeliveryFeeInr()));
 
@@ -262,11 +252,6 @@ public class OrderService {
             }
             validatedStudentWindow.setParticipantIdsCsv(String.join(",", participants));
             int updatedCount = existingWindowItemsQty + newItemsQty;
-            int maxCap = validatedStudentWindow.getMaxItemCapacity() > 0
-                    ? validatedStudentWindow.getMaxItemCapacity() : StudentGateWindowService.MAX_INDIVIDUAL_ITEMS;
-            if (updatedCount >= maxCap) {
-                validatedStudentWindow.setStatus("FULL");
-            }
             studentGateWindowRepository.save(validatedStudentWindow);
 
             String itemsText = req.items.stream()
@@ -279,10 +264,9 @@ public class OrderService {
                     "Huddle Bot",
                     "BOT",
                     "ORDER_PLACED",
-                    String.format("%s placed an individual order from %s: %s (₹%.0f). Window capacity: %d/%d items.",
-                            order.getStudentName(), order.getRestaurantName(), itemsText, order.getTotalPayableInr(),
-                            updatedCount, maxCap),
-                    updatedCount + "/" + maxCap + " items"
+                    String.format("%s added %s from %s. %d item(s) in this window so far.",
+                            order.getStudentName(), itemsText, order.getRestaurantName(), updatedCount),
+                    updatedCount + " items"
             ));
         }
 

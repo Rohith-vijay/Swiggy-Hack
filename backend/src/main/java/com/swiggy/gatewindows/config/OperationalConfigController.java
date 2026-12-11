@@ -35,9 +35,21 @@ public class OperationalConfigController {
         public int minPoolSize = 3;
         public int cutoffLeadMinutes = 40;
         public double missedCreditInr = 25.0;
-        public double runnerRewardInr = 0.0;
-        public int pickupGraceMinutes = 1;
-        public double latePickupFeePerMinInr = 2.0;
+        public double runnerRewardInr = 15.0;        // proposed reward for the delegate / floor runner
+        public int pickupGraceMinutes = 5;           // then the bag goes to the delegate/runner or the gate shelf
+        // Rider bag: orders (one member's cart at one restaurant) per run. When full, another run is added to the
+        // same window; the window never closes because of it.
+        public int riderRunCapacity = 12;
+        // Kitchen: orders one restaurant takes for one window. When full only that restaurant shows "Full".
+        public int restaurantCapacityPerWindow = 40;
+        public int maxRestaurantsPerWindow = 4;      // route length and food age, not headcount
+        // Per-restaurant cutoff = window start - (prep + travel + buffer). Buffer covers the pay window.
+        public int cutoffBufferMinutes = 10;
+        public int payWindowMinutes = 5;
+        // Share of each member's saving that goes to the member; the rest is Swiggy's delivery surplus.
+        public double memberSavingSharePct = 60.0;
+        // Prototype-only Swiggy MCP limit: one account, one restaurant, this much per cart.
+        public double mcpCartCapInr = 1000.0;
         public double riderPickupPayInr = 20.0;
         public double riderDropPayInr = 15.0;
         public double riderItemBonusInr = 4.0;
@@ -88,8 +100,14 @@ public class OperationalConfigController {
         next.cutoffLeadMinutes = clamp(next.cutoffLeadMinutes, 15, 90);
         next.missedCreditInr = clamp(next.missedCreditInr, 0.0, 100.0);
         next.runnerRewardInr = clamp(next.runnerRewardInr, 0.0, 100.0);
-        next.pickupGraceMinutes = clamp(next.pickupGraceMinutes, 0, 10);
-        next.latePickupFeePerMinInr = clamp(next.latePickupFeePerMinInr, 0.0, 20.0);
+        next.pickupGraceMinutes = clamp(next.pickupGraceMinutes, 0, 15);
+        next.riderRunCapacity = clamp(next.riderRunCapacity, 2, 20);
+        next.restaurantCapacityPerWindow = clamp(next.restaurantCapacityPerWindow, 1, 500);
+        next.maxRestaurantsPerWindow = clamp(next.maxRestaurantsPerWindow, 1, 8);
+        next.cutoffBufferMinutes = clamp(next.cutoffBufferMinutes, 0, 30);
+        next.payWindowMinutes = clamp(next.payWindowMinutes, 1, 15);
+        next.memberSavingSharePct = clamp(next.memberSavingSharePct, 0.0, 100.0);
+        next.mcpCartCapInr = clamp(next.mcpCartCapInr, 100.0, 5000.0);
         next.riderPickupPayInr = clamp(next.riderPickupPayInr, 0.0, 100.0);
         next.riderDropPayInr = clamp(next.riderDropPayInr, 0.0, 100.0);
         next.riderItemBonusInr = clamp(next.riderItemBonusInr, 0.0, 30.0);

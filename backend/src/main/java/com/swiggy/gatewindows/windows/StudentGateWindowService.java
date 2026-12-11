@@ -21,7 +21,8 @@ import java.util.*;
 @Transactional
 public class StudentGateWindowService {
 
-    public static final int MAX_INDIVIDUAL_ITEMS = 15;
+    /** Kept for old database rows only. Windows have no headcount or item cap any more. */
+    public static final int MAX_INDIVIDUAL_ITEMS = 0;
     private static final Duration JOIN_TIMEOUT = Duration.ofMinutes(5);
 
     private final StudentGateWindowRepository gateWindowRepository;
@@ -86,7 +87,6 @@ public class StudentGateWindowService {
         w.setStartMinuteOffset(win.getStartMinuteOffset());
         w.setEndMinuteOffset(win.getEndMinuteOffset());
         w.setCutoffMinuteOffset(win.getCutoffMinuteOffset());
-        w.setMaxItemCapacity(MAX_INDIVIDUAL_ITEMS);
         w.setChatGroupId("GWCHAT-" + id);
         w.setCreatedByStudentId(creatorId);
         w.setCreatedByStudentName(creatorName);
@@ -97,8 +97,8 @@ public class StudentGateWindowService {
 
         if (chatRepository.findByHostelGroupIdOrderByCreatedAtAsc(w.getChatGroupId()).isEmpty()) {
             postSystemOrBot(w.getChatGroupId(), "Huddle Bot", "BOT", "WINDOW_OPENED",
-                    String.format("%s is open for %s (%s). Max capacity: %d individual food items. Browse restaurants and add items to your personal cart!",
-                            w.getTitle(), w.getGateName(), w.getWindowLabel(), MAX_INDIVIDUAL_ITEMS),
+                    String.format("%s is open for %s (%s). Anyone can join: the more who join, the less each pays.",
+                            w.getTitle(), w.getGateName(), w.getWindowLabel()),
                     "Window Chat");
         }
     }
@@ -164,7 +164,6 @@ public class StudentGateWindowService {
         w.setStartMinuteOffset(deliveryWindow.getStartMinuteOffset());
         w.setEndMinuteOffset(deliveryWindow.getEndMinuteOffset());
         w.setCutoffMinuteOffset(deliveryWindow.getCutoffMinuteOffset());
-        w.setMaxItemCapacity(MAX_INDIVIDUAL_ITEMS);
         w.setChatGroupId("GWCHAT-" + id);
         w.setCreatedByStudentId(resolvedStudentId);
         w.setCreatedByStudentName(resolvedStudentName);
@@ -174,8 +173,8 @@ public class StudentGateWindowService {
         gateWindowRepository.save(w);
 
         postSystemOrBot(w.getChatGroupId(), "Huddle Bot", "BOT", "WINDOW_CREATED",
-                String.format("%s created a new Gate Window at %s for %s. Max capacity: %d individual food items. Share this window or start ordering!",
-                        resolvedStudentName, gate.getName(), deliveryWindow.getLabel(), MAX_INDIVIDUAL_ITEMS),
+                String.format("%s created a new Gate Window at %s for %s. No member limit: share it with your floor.",
+                        resolvedStudentName, gate.getName(), deliveryWindow.getLabel()),
                 "New Window");
 
         return getWindowDetail(id);
@@ -205,17 +204,9 @@ public class StudentGateWindowService {
         assertStudentCanJoinWindow(resolvedStudentId, w);
 
         List<CustomerOrder> matchingOrders = ordersForWindow(w, orderRepository.findByDeliveryModeOrderByCreatedAtAsc("GATE_WINDOW"));
-        int currentItems = countOrderItems(matchingOrders);
-        int maxCap = w.getMaxItemCapacity() > 0 ? w.getMaxItemCapacity() : MAX_INDIVIDUAL_ITEMS;
-
+        // No headcount cap: more people make the window cheaper for everyone.
         Set<String> participants = parseParticipantIds(w, matchingOrders);
         boolean alreadyMember = participants.contains(resolvedStudentId);
-        if (!alreadyMember && participants.size() >= maxCap) {
-            throw new IllegalStateException("This gate window has reached its participant limit (" + participants.size() + "/" + maxCap + " students).");
-        }
-        if (!alreadyMember && currentItems >= maxCap) {
-            throw new IllegalStateException("This gate window is full (" + currentItems + "/" + maxCap + " individual food items).");
-        }
 
         if (!parseCsvSet(w.getParticipantIdsCsv()).contains(resolvedStudentId)) {
             Set<String> csvSet = parseCsvSet(w.getParticipantIdsCsv());
@@ -274,12 +265,11 @@ public class StudentGateWindowService {
         if (lower.equals("/status") || lower.contains("how many items") || lower.contains("capacity") || lower.contains("items left")) {
             List<CustomerOrder> orders = ordersForWindow(w, orderRepository.findByDeliveryModeOrderByCreatedAtAsc("GATE_WINDOW"));
             int itemCount = countOrderItems(orders);
-            int maxCap = w.getMaxItemCapacity() > 0 ? w.getMaxItemCapacity() : MAX_INDIVIDUAL_ITEMS;
             Set<String> participantIds = parseParticipantIds(w, orders);
             postSystemOrBot(w.getChatGroupId(), "Huddle Bot", "BOT", "STATUS",
-                    String.format("%s (%s): %d participant(s), %d/%d individual food items ordered (%d slot(s) remaining).",
-                            w.getGateName(), w.getWindowLabel(), participantIds.size(), itemCount, maxCap, Math.max(0, maxCap - itemCount)),
-                    itemCount >= maxCap ? "Window Full" : "Open");
+                    String.format("%s (%s): %d participant(s), %d item(s) ordered. No limit on who can join.",
+                            w.getGateName(), w.getWindowLabel(), participantIds.size(), itemCount),
+                    "Open");
         }
 
         return getWindowDetail(windowRoomId);
@@ -354,8 +344,6 @@ public class StudentGateWindowService {
     private Map<String, Object> toWindowDto(StudentGateWindow w, List<CustomerOrder> allGateOrders, Map<String, Student> studentMap) {
         List<CustomerOrder> matchingOrders = ordersForWindow(w, allGateOrders);
         int currentItems = countOrderItems(matchingOrders);
-        int maxCap = w.getMaxItemCapacity() > 0 ? w.getMaxItemCapacity() : MAX_INDIVIDUAL_ITEMS;
-        int remaining = Math.max(0, maxCap - currentItems);
 
         Map<String, Integer> itemsByStudent = new LinkedHashMap<>();
         Map<String, Integer> ordersByStudent = new LinkedHashMap<>();
@@ -370,7 +358,6 @@ public class StudentGateWindowService {
         }
 
         Set<String> allParticipantIds = parseParticipantIds(w, matchingOrders);
-        int remainingParticipantCapacity = Math.max(0, maxCap - allParticipantIds.size());
         List<Map<String, Object>> participants = new ArrayList<>();
         for (String pid : allParticipantIds) {
             Student s = studentMap.get(pid);
@@ -417,20 +404,16 @@ public class StudentGateWindowService {
         dto.put("startMinuteOffset", w.getStartMinuteOffset());
         dto.put("endMinuteOffset", w.getEndMinuteOffset());
         dto.put("cutoffMinuteOffset", w.getCutoffMinuteOffset());
-        dto.put("maxItemCapacity", maxCap);
+        dto.put("maxItemCapacity", null);  // no cap
         dto.put("currentItemCount", currentItems);
-        dto.put("remainingItemCapacity", remaining);
         dto.put("participants", participants);
         dto.put("participantCount", participants.size());
-        dto.put("remainingParticipantCapacity", remainingParticipantCapacity);
         dto.put("orders", orderSummaries);
         dto.put("chatGroupId", w.getChatGroupId());
         dto.put("chatMessageCount", chatMessageCount);
         dto.put("createdByStudentId", w.getCreatedByStudentId());
         dto.put("createdByStudentName", w.getCreatedByStudentName());
-        dto.put("status", "TERMINATED".equals(w.getStatus())
-                ? w.getStatus()
-                : remaining == 0 || remainingParticipantCapacity == 0 ? "FULL" : w.getStatus());
+        dto.put("status", "FULL".equals(w.getStatus()) ? "OPEN" : w.getStatus());
         dto.put("createdAt", w.getCreatedAt());
         return dto;
     }

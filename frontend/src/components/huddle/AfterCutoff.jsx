@@ -5,8 +5,9 @@ import QrCodeSvg from '../QrCodeSvg';
 import { Badge, Button, Card, SimulatedNote, rupees } from './ui';
 
 export function RunsCard({ entry }) {
-  const { pool, cookSchedules, economics } = entry;
+  const { pool, cookSchedules, economics, runPlan, hostOrders = [] } = entry;
   if (!pool.tripsAfter || pool.status === 'FALLBACK') return null;
+  const split = hostOrders.filter((o) => o.parts > 1);
   const solverName = {
     OR_TOOLS: 'OR-Tools',
     GREEDY_FALLBACK: 'Greedy fallback',
@@ -30,6 +31,30 @@ export function RunsCard({ entry }) {
             </li>
           ))}
         </ul>
+      )}
+      {runPlan && (
+        <p className="text-xs text-slate-600">
+          {runPlan.pickups} restaurant pickups, {runPlan.runs} rider run{runPlan.runs === 1 ? '' : 's'} of up to{' '}
+          {runPlan.bagCapacity} orders each. A bigger window adds runs to this same window; nobody is turned away.
+        </p>
+      )}
+      {split.length > 0 && (
+        <div className="space-y-1 rounded-xl border border-dashed border-slate-300 p-2.5 text-xs text-slate-600">
+          <div className="font-semibold text-slate-800">
+            Host orders <Badge tone="amber">Demo constraint</Badge>
+          </div>
+          <p>
+            The prototype orders through one Swiggy account, one restaurant per cart, up to ₹1,000 a cart, so this window is
+            placed as several host orders. Same window, same gate, same fees.
+          </p>
+          <ul className="space-y-0.5">
+            {split.map((o) => (
+              <li key={`${o.restaurantId}-${o.part}`}>
+                {o.restaurantName} · order {o.part} of {o.parts} · {o.members} student{o.members === 1 ? '' : 's'} · {rupees(o.totalInr)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {economics && <Money economics={economics} />}
       <SimulatedNote>
@@ -56,9 +81,17 @@ export function Money({ economics: e }) {
                 : `across ${e.membersCompared} students`
           }
         />
-        <Tile label="Delivery cost saved" value={rupees(e.deliveryCostSavedInr)} note={`${e.tripsAvoided} trips avoided`} />
-        <Tile label="Rider payout" value={rupees(e.riderPayInr)} note={`${rupees(e.riderPayPerRunInr)} per run`} />
-        <Tile label="Swiggy earns" value={rupees(e.swiggyEarnsInr)} note={`commission ${rupees(e.commissionInr)} + platform fees ${rupees(e.platformFeesInr)}`} />
+        <Tile
+          label="Delivery cost (illustrative)"
+          value={rupees(e.deliveryCostInr)}
+          note={e.deliveryCostFormula}
+        />
+        <Tile label="Rider payout" value={rupees(e.riderPayInr)} note={e.riderPayFormula} />
+        <Tile
+          label="Swiggy delivery surplus"
+          value={rupees(e.swiggyDeliverySurplusInr)}
+          note="Fees collected minus rider payout, runner reward and credits"
+        />
       </div>
       <div className="space-y-1">
         <Row label={`Delivery cost alone (${e.soloTrips} × ${rupees(e.soloTripCostInr)})`} value={rupees(e.soloDeliveryCostInr)} />
@@ -66,12 +99,16 @@ export function Money({ economics: e }) {
         <Row label="Rider payout" value={`− ${rupees(e.riderPayInr)}`} />
         {e.runnerRewardInr > 0 && <Row label="Floor runner reward" value={`− ${rupees(e.runnerRewardInr)}`} />}
         {e.creditsInr > 0 && <Row label="Late credits" value={`− ${rupees(e.creditsInr)}`} />}
-        {e.latePickupFeesInr > 0 && <Row label="Late-pickup fees (proposed)" value={`+ ${rupees(e.latePickupFeesInr)}`} />}
-        <Row bold label="Delivery fees minus delivery costs" value={rupees(e.deliveryMarginInr)} />
+        <Row bold label="Swiggy delivery surplus" value={rupees(e.swiggyDeliverySurplusInr)} />
+        <Row label={`Platform fees (${e.members} orders)`} value={rupees(e.platformFeesInr)} />
+        <Row label="Restaurant commission (estimate)" value={rupees(e.commissionInr)} />
       </div>
       <p className="text-[11px] text-slate-500">
-        {e.label}. {e.swiggyEarnsNote}
+        Each student pays the larger of the ₹{e.floorFeeInr ?? 15} floor and their solo fee minus {e.memberSavingSharePct}% of the
+        saving pooling creates for them; Swiggy keeps the rest. {e.membersAtFloor > 0 && `${e.membersAtFloor} at the floor. `}
+        {e.label}.
       </p>
+      <p className="text-[11px] text-slate-500">{e.commissionLabel}</p>
     </div>
   );
 }
@@ -107,14 +144,18 @@ function Row({ label, value, bold }) {
 export function PayCard({ entry, host, run, busy }) {
   const { payments } = entry;
   if (!payments.length) return null;
+  const refundedIds = new Set((entry.memberStates || []).filter((m) => m.status === 'REFUNDED').map((m) => m.memberId));
+  const live = payments.filter((p) => p.status !== 'EXPIRED' && !refundedIds.has(p.memberId));
   const confirmed = payments.filter((p) => p.status === 'HOST_CONFIRMED').length;
+  const payByOf = Object.fromEntries((entry.memberStates || []).map((m) => [m.memberId, m.payBy]));
   return (
     <Card
-      title={`Split pay · ${confirmed}/${payments.length} confirmed`}
+      title={`Split pay · ${confirmed}/${live.length} confirmed`}
       aside={<Badge tone="dark">Dry run: order not placed</Badge>}
     >
       <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">
-        Payment is confirmed by the host, not verified automatically.
+        Each student has {entry.payWindowMinutes || 5} minutes after their restaurant's cutoff to pay. Anyone unpaid is dropped
+        before the order is sent, and the host is told. Payment is confirmed by the host, not verified automatically.
         {host?.placeholderVpa && ' These demo QR codes use a placeholder UPI ID, so no money can move.'}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -127,6 +168,9 @@ export function PayCard({ entry, host, run, busy }) {
                 Food {rupees(p.foodSubtotalInr)} + delivery {rupees(p.deliveryShareInr)} + platform {rupees(p.platformFeeInr)}
               </div>
               <div className="font-display text-base font-extrabold text-[#FC8019]">{rupees(p.totalPayableInr)}</div>
+              {p.status === 'PENDING' && payByOf[p.memberId] && <div className="text-amber-900">Pay by {payByOf[p.memberId]}</div>}
+              {p.status === 'EXPIRED' && <Badge tone="rose">Not paid in time: dropped</Badge>}
+              {refundedIds.has(p.memberId) && <Badge tone="amber">Refunded</Badge>}
               <a href={p.upiDeepLink} className="block font-semibold text-slate-600 underline">
                 Open in UPI app
               </a>
@@ -135,7 +179,7 @@ export function PayCard({ entry, host, run, busy }) {
                   I paid
                 </Button>
               )}
-              {p.status === 'MARKED_PAID' && (
+              {p.status === 'MARKED_PAID' && !refundedIds.has(p.memberId) && (
                 <Button small variant="dark" disabled={busy} onClick={() => run(() => api.huddleUpdatePayment(p.id, 'HOST_CONFIRMED'))}>
                   Host: confirm receipt
                 </Button>
@@ -153,6 +197,14 @@ export function PayCard({ entry, host, run, busy }) {
   );
 }
 
+const BAG_LOCATION = {
+  WITH_RIDER: 'With the rider',
+  AT_GATE: 'Ready at gate',
+  WITH_DELEGATE: 'With your delegate',
+  WITH_RUNNER: 'With the floor runner',
+  ON_SHELF: 'On the gate shelf',
+};
+
 function formatDuration(totalSeconds) {
   const s = Math.max(0, Math.floor(totalSeconds));
   const m = Math.floor(s / 60);
@@ -161,7 +213,7 @@ function formatDuration(totalSeconds) {
 }
 
 export function CollectCard({ entry, persona, run, busy }) {
-  const { pool, handovers = [], credits, times, pickupGraceMinutes = 1, latePickupFeePerMinInr = 2 } = entry;
+  const { pool, handovers = [], credits, times, pickupGraceMinutes = 5, runner } = entry;
   const [codes, setCodes] = useState({});
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -179,7 +231,6 @@ export function CollectCard({ entry, persona, run, busy }) {
 
   if (!['ORDERED', 'DISPATCHED', 'DELIVERED', 'CREDITED'].includes(pool.status)) return null;
 
-  const totalLateFees = handovers.reduce((sum, h) => sum + (h.lateFeeInr || 0), 0);
   const arrivedAtMs = pool.arrivedAt
     ? typeof pool.arrivedAt === 'number'
       ? pool.arrivedAt * 1000
@@ -190,14 +241,14 @@ export function CollectCard({ entry, persona, run, busy }) {
   const elapsedSec = realElapsedSec + simOffsetSec;
   const elapsedWholeMins = Math.floor(elapsedSec / 60);
   const graceSec = pickupGraceMinutes * 60;
-  const liveLateFee = Math.max(0, elapsedWholeMins - pickupGraceMinutes) * latePickupFeePerMinInr;
+  const graceOver = elapsedWholeMins >= pickupGraceMinutes;
 
   return (
     <Card
       title={`Collect at the gate · ${collectedCount}/${totalBags} picked up`}
       aside={
         <Badge tone={allCollected ? 'green' : 'amber'}>
-          {pickupGraceMinutes}m grace · ₹{latePickupFeePerMinInr}/m late fee
+          {pickupGraceMinutes}-min grace · no late fee
         </Badge>
       }
     >
@@ -222,8 +273,16 @@ export function CollectCard({ entry, persona, run, busy }) {
       <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
         Each student collects their own bag with a private 4-digit secret code to prevent theft among strangers. If you
         entrust a friend in the group, the code is sent privately to them right away (and rotates automatically if you
-        revoke or change delegates). After a <strong>{pickupGraceMinutes}-min server-tracked grace period</strong> from
-        rider arrival, late pickups incur <strong>₹{latePickupFeePerMinInr}/min</strong> (proposed).
+        revoke or change delegates); your delegate is your floor runner. The rider waits a{' '}
+        <strong>{pickupGraceMinutes}-min grace period</strong>, then hands any uncollected bag to your delegate, the floor
+        runner, or the gate shelf. There is no late-pickup fee.
+        {runner && (
+          <>
+            {' '}
+            Floor runner: <strong>{runner.memberName}</strong>
+            {runner.rewardInr > 0 && ` (proposed reward ${rupees(runner.rewardInr)})`}.
+          </>
+        )}
       </p>
 
       {arrived && (
@@ -235,10 +294,10 @@ export function CollectCard({ entry, persona, run, busy }) {
               {allCollected && ' Every bag has been verified and collected.'}
             </span>
             {!allCollected && (arrivedAtMs || simOffsetSec > 0) && (
-              <Badge tone={liveLateFee > 0 ? 'rose' : 'green'}>
+              <Badge tone={graceOver ? 'amber' : 'green'}>
                 <Clock className="h-3 w-3" />
-                {liveLateFee > 0
-                  ? `Elapsed ${formatDuration(elapsedSec)} · Live late fee ₹${liveLateFee}`
+                {graceOver
+                  ? `Elapsed ${formatDuration(elapsedSec)} · grace over, bags moved on`
                   : `Elapsed ${formatDuration(elapsedSec)} · Grace ${formatDuration(graceSec - elapsedSec)} left`}
               </Badge>
             )}
@@ -259,11 +318,6 @@ export function CollectCard({ entry, persona, run, busy }) {
       {credits.length > 0 && (
         <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
           Late credit (proposed): {credits.map((c) => `${c.memberName} ${rupees(c.amountInr)}`).join(', ')}
-        </p>
-      )}
-      {totalLateFees > 0 && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-          Late-pickup fees (proposed): {rupees(totalLateFees)} total across late collectors
         </p>
       )}
 
@@ -288,7 +342,7 @@ export function CollectCard({ entry, persona, run, busy }) {
                     <ShieldCheck className="h-3 w-3" /> Collected by {h.collectedByName}
                   </Badge>
                 ) : (
-                  <Badge tone={arrived ? 'orange' : 'slate'}>{arrived ? 'Ready at gate' : 'Waiting for rider'}</Badge>
+                  <Badge tone={arrived ? 'orange' : 'slate'}>{arrived ? BAG_LOCATION[h.bagLocation] || 'Ready at gate' : 'Waiting for rider'}</Badge>
                 )}
               </div>
 
@@ -384,23 +438,14 @@ export function CollectCard({ entry, persona, run, busy }) {
                       )
                     }
                   >
-                    Verify &amp; hand over{liveLateFee > 0 ? ` (+₹${liveLateFee})` : ''}
+                    Verify &amp; hand over
                   </Button>
                 </div>
               )}
 
               {isCollected && (
                 <div className="text-slate-600">
-                  {h.lateFeeInr > 0 ? (
-                    <span className="font-semibold text-amber-800">
-                      Arrived {h.delayMinutes} min after rider → {rupees(h.lateFeeInr)} late-pickup fee (proposed).
-                    </span>
-                  ) : (
-                    <span>
-                      Picked up {h.delayMinutes > 0 ? `${h.delayMinutes} min after rider (within grace)` : 'on time'} · ₹0
-                      late fee.
-                    </span>
-                  )}
+                  Picked up {h.delayMinutes > 0 ? `${h.delayMinutes} min after the rider arrived` : 'on time'}. No late fee.
                 </div>
               )}
             </div>
@@ -408,7 +453,7 @@ export function CollectCard({ entry, persona, run, busy }) {
         })}
       </div>
       <SimulatedNote>
-        Rider movement, arrival time, secret-code handover, and ₹{latePickupFeePerMinInr}/min late-pickup fees are simulated.
+        Rider movement, arrival time and the secret-code handover are simulated.
       </SimulatedNote>
     </Card>
   );

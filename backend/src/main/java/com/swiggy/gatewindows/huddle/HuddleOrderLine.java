@@ -26,6 +26,8 @@ public class HuddleOrderLine {
     private Double restaurantLat;
     private Double restaurantLng;
     private Integer prepMinutes;
+    /** Set when the item or restaurant became unavailable after confirmation; the member swaps or is refunded. */
+    private Boolean unavailable;
 
     public HuddleOrderLine() {}
 
@@ -67,4 +69,6 @@ public class HuddleOrderLine {
     public void setRestaurantLng(Double restaurantLng) { this.restaurantLng = restaurantLng; }
     public Integer getPrepMinutes() { return prepMinutes; }
     public void setPrepMinutes(Integer prepMinutes) { this.prepMinutes = prepMinutes; }
+    public boolean isUnavailable() { return Boolean.TRUE.equals(unavailable); }
+    public void setUnavailable(boolean unavailable) { this.unavailable = unavailable; }
 }

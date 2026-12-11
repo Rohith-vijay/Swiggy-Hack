@@ -18,7 +18,7 @@ public class HuddlePayment {
     private double totalPayableInr;
     @Column(length = 600)
     private String upiDeepLink;
-    private String status = "PENDING"; // PENDING, MARKED_PAID, HOST_CONFIRMED
+    private String status = "PENDING"; // PENDING, MARKED_PAID, HOST_CONFIRMED, EXPIRED (unpaid at pay-window end)
     private Instant updatedAt = Instant.now();
 
     public HuddlePayment() {}

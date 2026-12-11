@@ -47,14 +47,12 @@ export function CartCheckoutPage() {
   const primaryTotal = cart.items.reduce((s, i) => s + i.unitPriceInr * i.quantity, 0);
   const secondTotal = (cart.secondItems || []).reduce((s, i) => s + i.unitPriceInr * i.quantity, 0);
   const itemTotal = primaryTotal + secondTotal;
-  const taxes = Math.round(itemTotal * 0.05 * 100) / 100;
   const isGateWindow = cart.deliveryMode === 'GATE_WINDOW';
   const baseFee = cart.secondRestaurant && !isGateWindow ? 90 : 45;
   const coordinationEligible = Boolean(windowInfo?.coordinationEligible);
-  const conditionalDiscount = isGateWindow && coordinationEligible ? windowInfo?.potentialDiscountInr || 4 : 0;
   const couponBonus = cart.couponDiscount || 0;
   const selectedGate = gates.find((g) => g.id === cart.gateId);
-  const estTotal = Math.max(0, itemTotal + taxes + baseFee - couponBonus);
+  const estTotal = Math.max(0, itemTotal + baseFee - couponBonus);
 
   return (
     <MobileShell
@@ -238,9 +236,12 @@ export function CartCheckoutPage() {
               <span>₹{baseFee.toFixed(2)}</span>
             </div>
             {isGateWindow && (
-              <div className="flex justify-between text-emerald-700 font-medium">
-                <span>Coordination Rebate (applied only once batched)</span>
-                <span>{conditionalDiscount > 0 ? `Up to -₹${conditionalDiscount.toFixed(2)}` : 'Pending match'}</span>
+              <div className="text-[11px] text-emerald-800">
+                Cheaper together?{' '}
+                <Link to="/student/gate-windows" className="font-semibold underline">
+                  Join a pooled gate window
+                </Link>{' '}
+                instead: the more who join, the less each pays.
               </div>
             )}
             {couponBonus > 0 && (
@@ -249,10 +250,6 @@ export function CartCheckoutPage() {
                 <span>-₹{couponBonus.toFixed(2)}</span>
               </div>
             )}
-            <div className="flex justify-between text-slate-600">
-              <span>GST & Restaurant Charges (5%)</span>
-              <span>₹{taxes.toFixed(2)}</span>
-            </div>
             <div className="border-t border-slate-200 pt-2 flex justify-between text-sm font-extrabold text-slate-900">
               <span>Payable Now</span>
               <span>₹{estTotal.toFixed(2)}</span>
@@ -280,14 +277,14 @@ export function DeliveryModePage() {
 
   const selectMode = (mode) => {
     setCart((prev) => ({ ...prev, deliveryMode: mode }));
-    navigate(mode === 'GATE_WINDOW' ? '/student/gate' : '/student/confirm');
+    navigate(mode === 'GATE_WINDOW' ? '/student/gate-windows' : '/student/confirm');
   };
 
   return (
     <MobileShell title="Choose Delivery Mode" subtitle="Flexible Window vs ASAP" backTo="/student/cart">
       <div className="space-y-3">
         <div className="rounded-xl bg-slate-900 p-3 text-[11px] text-slate-200">
-          Choose a convenient delivery window. Your order may be coordinated with compatible deliveries, helping improve delivery efficiency.
+          Join a pooled window to share one delivery to your hostel gate with everyone ordering for that time.
         </div>
 
         <button
@@ -299,18 +296,16 @@ export function DeliveryModePage() {
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 font-display text-sm font-extrabold text-slate-900">
               <Sparkles className="h-4 w-4 text-emerald-600" />
-              Gate Windows (15-Min Slot)
+              Pooled gate window
             </span>
             <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white">
-              Predictable Slot
+              More people, cheaper
             </span>
           </div>
           <p className="text-xs text-slate-600">
-            Select your campus gate and preferred 15-min arrival window. Receive a walk-down alert before arrival; if compatible orders match, a ₹4 fee credit applies.
+            One shared delivery to your gate. Your fee is locked when you join and only drops as more people join. Too few by
+            cutoff? Switch to normal delivery or cancel free.
           </p>
-          <div className="text-[11px] font-semibold text-emerald-800">
-            Fee: ₹45 solo protected · ₹41 if coordinated by optimizer
-          </div>
         </button>
 
         <button
@@ -325,7 +320,7 @@ export function DeliveryModePage() {
               Standard ASAP Delivery
             </span>
             <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
-              ₹45 Fee
+              Normal delivery
             </span>
           </div>
           <p className="text-xs text-slate-600">

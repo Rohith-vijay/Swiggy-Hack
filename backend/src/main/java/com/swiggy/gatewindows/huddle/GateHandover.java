@@ -22,6 +22,8 @@ public class GateHandover {
     private int delayMinutes = 0;
     private double lateFeeInr = 0.0;
     private Instant collectedAt;
+    /** WITH_RIDER, AT_GATE, then after the grace period WITH_DELEGATE, WITH_RUNNER or ON_SHELF. */
+    private String bagLocation;
 
     public GateHandover() {}
 
@@ -53,4 +55,6 @@ public class GateHandover {
     public void setLateFeeInr(double lateFeeInr) { this.lateFeeInr = lateFeeInr; }
     public Instant getCollectedAt() { return collectedAt; }
     public void setCollectedAt(Instant collectedAt) { this.collectedAt = collectedAt; }
+    public String getBagLocation() { return bagLocation; }
+    public void setBagLocation(String bagLocation) { this.bagLocation = bagLocation; }
 }

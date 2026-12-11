@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import AppShell from './layouts/AppShell';
 import LandingPage from './pages/LandingPage';
-import StudentWebPage from './pages/StudentWebPage';
+import StudentPooledPage from './pages/StudentPooledPage';
 import StudentMobileLayout from './layouts/StudentMobileLayout';
 import {
   StudentHomePage,
@@ -37,11 +37,11 @@ function StudentGateWindowsPage() {
   return (
     <StudentMobileLayout
       title="Gate Windows"
-      subtitle="Join or create a campus window"
+      subtitle="Pooled windows: same as the group chat"
       backTo="/student"
       hideCartBar
     >
-      <StudentWebPage embedded />
+      <StudentPooledPage />
     </StudentMobileLayout>
   );
 }

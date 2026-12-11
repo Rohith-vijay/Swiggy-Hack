@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Users } from 'lucide-react';
 import { api } from '../../services/api';
 import { Badge, Button, Card, SourceBadge, rupees } from './ui';
+import { ClockBar } from './MemberStatus';
 
 const STATUS_TONE = {
   OPEN: 'green',
@@ -34,6 +35,7 @@ function FeeMeter({ entry, persona }) {
   const { feeLadder, effectiveMembers, simulatedMembers, pool, members, joinFeeInr, pending } = entry;
   const short = Math.max(0, pool.minPoolSize - effectiveMembers);
   const mine = members.find((m) => m.memberId === persona.id);
+  const finalFee = (entry.memberStates || []).find((m) => m.memberId === persona.id)?.confirmedFeeInr ?? null;
   const waiting = pending.filter((p) => p.memberId === persona.id);
   const sample = pool.dataSource !== 'SWIGGY_MCP_LIVE';
   // Not in the window yet: compare the joining fee with the sample solo fee. Live prices need a real cart.
@@ -51,6 +53,14 @@ function FeeMeter({ entry, persona }) {
                 : `Delivery fee if ${persona.name} joins now`}
           </div>
           <div className="font-display text-3xl font-extrabold text-[#FC8019]">{rupees(mine ? mine.feeInr : joinFeeInr)}</div>
+          {mine && finalFee != null && (
+            <div className="text-[11px] font-semibold text-emerald-800">Final: set when your restaurant closed.</div>
+          )}
+          {mine && finalFee == null && mine.lockedFeeInr != null && (
+            <div className="text-[11px] font-semibold text-emerald-800">
+              Locked at {rupees(mine.lockedFeeInr)} when you joined. It can only go down; extra rider runs are on Swiggy.
+            </div>
+          )}
           <div className="text-xs">
             {mine ? (
               <Comparison saves={mine.savesInr} solo={mine.soloPriceInr} />
@@ -68,18 +78,18 @@ function FeeMeter({ entry, persona }) {
             <Users className="h-4 w-4" /> {effectiveMembers} joined
           </div>
           {simulatedMembers > 0 && <div>{simulatedMembers} of them simulated</div>}
-          <div>{short > 0 ? `${short} more needed to pool` : 'Pool is on'}</div>
+          <div>{short > 0 ? `${short} more needed by cutoff` : 'Pool is on · no size cap'}</div>
         </div>
       </div>
       {waiting.map((p) => (
         <p key={p.restaurantId} className="rounded-lg bg-amber-100 px-3 py-2 text-xs text-amber-950">
-          Your second-restaurant order is waiting for 1 more person. When it unlocks you pay at most{' '}
+          Your {(entry.restaurants || []).find((r) => r.id === p.restaurantId)?.name || 'extra-restaurant'} order is waiting for 1 more person. When it unlocks you pay at most{' '}
           <strong>{rupees(p.extraDeliveryInr)}</strong> {mine ? 'more ' : ''}delivery and <strong>{rupees(p.platformFeeInr)}</strong> platform fee.
           Nobody else’s fee changes.
         </p>
       ))}
       <div>
-        <div className="mb-1 text-[11px] text-slate-500">If everyone orders from one restaurant</div>
+        <div className="mb-1 text-[11px] text-slate-500">More people, cheaper: if everyone orders from one restaurant</div>
         <div className="grid grid-cols-5 gap-1.5 text-center text-[11px]">
           {feeLadder.steps.map((s) => (
             <div
@@ -124,20 +134,29 @@ function MenuPicker({ entry, persona, run, busy }) {
     };
   }, [pool.id, restaurantId]);
 
-  const locked = (id) =>
-    pool.secondRestaurantId && id !== pool.primaryRestaurantId && id !== pool.secondRestaurantId;
+  const rowOf = Object.fromEntries((entry.restaurants || []).map((r) => [r.id, r]));
+  const closed = (id) => rowOf[id] && (rowOf[id].state !== 'OPEN' || rowOf[id].full);
+  const chipNote = (r) => {
+    const row = rowOf[r.id];
+    if (!row) return `${r.deliveryTimeMinutes} min`;
+    if (row.state === 'SENT') return `Order sent ${row.sentAt}`;
+    if (row.state !== 'OPEN') return `Closed ${row.cutoff}`;
+    if (row.full) return `Full for ${entry.times.start}`;
+    return `Orders close in ${row.closesInMinutes} min`;
+  };
 
   return (
     <div className="space-y-2">
       <div className="text-xs font-semibold text-slate-600">
-        Restaurants that can reach this window. A second one unlocks when 2 people order from it, and only they pay its pickup.
+        Each restaurant closes on its own clock: window start minus its cook time, ride and a buffer. An extra restaurant unlocks
+        when 2 people order from it, and only they pay its pickup.
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1">
         {curatedRestaurants.map((r) => (
           <button
             key={r.id}
             type="button"
-            disabled={locked(r.id)}
+            disabled={closed(r.id)}
             aria-pressed={r.id === restaurantId}
             onClick={() => setRestaurantId(r.id)}
             className={`shrink-0 cursor-pointer rounded-xl border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -145,13 +164,19 @@ function MenuPicker({ entry, persona, run, busy }) {
             }`}
           >
             <div className="text-xs font-bold text-slate-900">{r.name}</div>
-            <div className="text-[11px] text-slate-500">
-              {r.deliveryTimeMinutes} min{r.distanceKm ? ` · ${r.distanceKm} km` : ''}
-            </div>
+            <div className={`text-[11px] ${closed(r.id) ? 'text-rose-700' : 'text-slate-500'}`}>{chipNote(r)}</div>
+            {rowOf[r.id]?.members > 0 && <div className="text-[11px] text-slate-500">{rowOf[r.id].members} ordering</div>}
           </button>
         ))}
       </div>
       {problem && <p className="text-xs text-rose-700">{problem}</p>}
+      {closed(restaurantId) && (
+        <p className="text-xs text-amber-900">
+          {rowOf[restaurantId].full
+            ? `${rowOf[restaurantId].name} is full for this window. Other restaurants are still open.`
+            : `${rowOf[restaurantId].name} has closed for this window. Pick another restaurant, the next window, or normal delivery.`}
+        </p>
+      )}
       <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
         {items.map((item) => (
           <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
@@ -166,7 +191,7 @@ function MenuPicker({ entry, persona, run, busy }) {
               <span className="font-semibold text-slate-900">{rupees(item.priceInr)}</span>
               <Button
                 small
-                disabled={busy}
+                disabled={busy || closed(restaurantId)}
                 aria-label={`Add ${item.name} for ${persona.name}`}
                 onClick={() =>
                   run(() =>
@@ -195,6 +220,8 @@ function OrderLines({ entry, run, busy }) {
   const isWaiting = (l) => pending.some((p) => p.memberId === l.memberId && p.restaurantId === l.restaurantId);
   const real = lines.filter((l) => !l.simulated);
   const simulated = lines.length - real.length;
+  const restaurantOpen = (id) => (entry.restaurants || []).find((r) => r.id === id)?.state !== 'LOCKED'
+    && (entry.restaurants || []).find((r) => r.id === id)?.state !== 'SENT';
   return (
     <div className="space-y-1.5">
       <div className="text-xs font-semibold text-slate-600">Orders in this window</div>
@@ -208,7 +235,8 @@ function OrderLines({ entry, run, busy }) {
             {l.notes && <span className="text-slate-500"> ({l.notes})</span>}
             <div className="text-[11px] text-slate-500">
               {l.restaurantName}
-              {l.secondRestaurant && !isWaiting(l) && ' · second restaurant, same delivery'}
+              {l.secondRestaurant && !isWaiting(l) && ' · extra restaurant, same delivery'}
+              {l.unavailable && <span className="font-semibold text-rose-700"> · no longer available</span>}
               {isWaiting(l) && <span className="font-semibold text-amber-800"> · waiting for 1 more person</span>}
               {pool.status !== 'FALLBACK' && !isWaiting(l) && feeOf[l.memberId] && ` · delivery ${rupees(feeOf[l.memberId].feeInr)}`}
               {pool.status !== 'FALLBACK' && !isWaiting(l) && feeOf[l.memberId]?.savesInr < 0 && (
@@ -218,7 +246,7 @@ function OrderLines({ entry, run, busy }) {
           </div>
           <div className="flex items-center gap-2">
             <span className="font-semibold">{rupees(l.lineTotalInr)}</span>
-            {pool.status === 'OPEN' && (
+            {pool.status === 'OPEN' && restaurantOpen(l.restaurantId) && (
               <button
                 type="button"
                 disabled={busy}
@@ -255,7 +283,7 @@ export default function WindowCard({ entry, persona, run, busy }) {
       }
     >
       <p className="text-sm text-slate-600">
-        Orders close <strong>{times.cutoff}</strong>. Needs {pool.minPoolSize} students.{' '}
+        Last restaurant closes <strong>{times.cutoff}</strong>. Needs {pool.minPoolSize} students by then; no upper limit.{' '}
         <strong>
           Arrives {times.start}–{times.end} or {rupees(pool.promisedCreditInr)} credit
         </strong>{' '}
@@ -265,7 +293,15 @@ export default function WindowCard({ entry, persona, run, busy }) {
         )}
       </p>
 
-      {pool.status !== 'FALLBACK' && <FeeMeter entry={entry} persona={persona} />}
+      <ClockBar entry={entry} run={run} busy={busy} />
+      {pool.status !== 'FALLBACK' && (open || entry.members.some((m) => m.memberId === persona.id)) && (
+        <FeeMeter entry={entry} persona={persona} />
+      )}
+      {!open && pool.status !== 'FALLBACK' && !entry.members.some((m) => m.memberId === persona.id) && (
+        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">
+          Orders for this window have closed. Join the next window, or order normally.
+        </p>
+      )}
       {open && <MenuPicker entry={entry} persona={persona} run={run} busy={busy} />}
       <OrderLines entry={entry} run={run} busy={busy} />
     </Card>

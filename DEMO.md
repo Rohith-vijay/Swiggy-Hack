@@ -50,51 +50,59 @@ Say: "Hostel students often skip a bad mess dinner. Ordering alone means each pe
 
 ### Part B: the new idea, page **Group Chat**
 
+Every window has its own clock (the dark bar on the window card). Move it with **+5 min** or **Skip to …**, which jumps to the next cutoff or pay deadline. Each restaurant closes on its own clock: window start − (cook time + ride + 10-min buffer).
+
 | # | Do | On screen | Say |
 |---|---|---|---|
-| 1 | Demo lines 1 and 2 | Bot reads two complaints as 2/5 and opens a 9:00–9:15 PM window at Gate 2 | Nobody has to learn a command. A bad mess night starts the order |
-| 2 | Line 3, then tap **Paneer** | Mobina pays ₹65, "Joining doesn't save you money right now" | One person alone gains nothing, and we say so |
+| 1 | Demo lines 1 and 2 | Bot reads two complaints as 2/5 and opens a 9:00–9:15 PM window at Gate 2. "Royal Spice Biryani orders close 8:27 PM (in 29 min)" | Nobody has to learn a command. A bad mess night starts the order |
+| 2 | Line 3, then tap **Paneer** | Mobina ₹65, "locked: it can only drop", "Joining doesn't save you money right now" | One person alone gains nothing, and we say so |
 | 3 | Line 4 | A comment about the food; the bot stays quiet | It behaves like a group chat, not a form |
-| 4 | Line 5 | Two joined, ₹33 each, note "no raita" kept | The second person halves the fee |
-| 5 | Line 6 | Pizza waits: at most ₹28 delivery + ₹17.58 platform fee. Others unchanged | A second restaurant must be wanted by two |
-| 6 | Line 7, "same pizza for me" | Pizza unlocked, all four pay ₹25 | Two restaurants, one delivery window |
-| 7 | Line 8 | Paneer tikka roll refused: two restaurant limit | Limits keep the route short and the food warm |
-| 8 | Line 9 | Chicken 65 and a Coke added; five joined, biryani side ₹18 | One sentence, two dishes |
+| 4 | Line 5 | Two joined, ₹38, note "no raita" kept | The second person cuts the fee, and nobody's fee can rise later |
+| 5 | Line 6 | Pizza waits: at most ₹35 delivery + ₹17.58 platform fee. Others unchanged | An extra restaurant must be wanted by two |
+| 6 | Line 7, "same pizza for me" | Pizza unlocked, four joined, Meghana ₹33 | Two restaurants, one delivery window |
+| 7 | Line 8 | Paneer tikka roll waits for one more person, like the pizza did | There is no headcount cap. Only rider bags, kitchen capacity and the demo cart limit shape a window |
+| 8 | Line 9 | Chicken 65 and a Coke added; five joined, biryani side ₹29, pizza side ₹33 | One sentence, two dishes |
 | 9 | Line 10 | Bot answers with Mobina's fee | Anyone can check their own price |
-| 10 | **Add 4 simulated neighbours** | 9 joined, biryani side ₹15, pizza side ₹21; Mobina saves ₹30 | The fee falls to a floor as the hostel joins |
-| 11 | **Skip to 8:20 PM cutoff** | 9 deliveries become 2 runs, with cooking start times | OR-Tools plans the runs. It is 2 and not 1 because a rider carries 10 items |
-| 12 | Scroll the money panel | Students save ₹258, delivery cost saved ₹291, riders ₹114 | Who gains, and what each number assumes |
-| 13 | **Host confirms (dry run)** | Five UPI QR codes, each food + delivery + platform fee | No order is placed. Nobody pays for anyone else |
-| 14 | **I paid**, then **Host: confirm receipt** | One payment confirmed | The host checks money by hand |
-| 15 | **Mobina volunteers to collect**, **Rider picks up** | Runner checklist, +₹15 reward (proposed) | One student walks down instead of five |
-| 16 | **Rider arrives 15 min late**, **mark collected** | ₹25 credit each; delivery margin turns to −₹107 | The promise has a real cost, and we show it |
+| 10 | **Add 4 simulated neighbours** | 9 joined, biryani side ₹23, pizza side ₹31; Mobina saves ₹22. Restaurant chips count down: "Orders close in 29 min" | More people, cheaper. The fee shown at join is the most you pay |
+| 11 | **Skip to …** until 8:27 PM | Biryani and pizza lock: "Confirmed, final delivery fee … Pay by 8:32 PM". Status row: Reserved → Confirmed | Orders go by time, not headcount. At cutoff the list is sent whoever joined |
+| 12 | **I paid** for all but one student, then **Skip to 8:32 PM** | The unpaid student is dropped before the order is sent; "Host: … hadn't paid by 8:32 PM" | Nobody's money is at risk for someone else |
+| 13 | (or **Demo: everyone pays**, then **Close pay window and send orders**) | Rolls never reached 2 by 8:34, so Sai Teja is told to order separately. 9 deliveries become 1 run with 2 pickups. Host orders: biryani split into two carts, labelled **Demo constraint** | OR-Tools plans the runs. The split is only the prototype's one-account, ₹1,000-a-cart limit |
+| 14 | Scroll the money panel | Students save ₹182; delivery cost ₹100 (2 pickups × ₹35 + 1 run × ₹30, illustrative); rider payout ₹99 (₹20 per pickup + ₹15 per drop + ₹4 per item); Swiggy delivery surplus ₹124; platform fees ₹158.22; commission estimate ₹557.24 | Who gains, and what each number assumes |
+| 15 | On Rohith's bag choose **Entrust Mobina** | Mobina becomes the floor runner, +₹15 reward (proposed); the 4-digit code goes privately to her | One student walks down instead of five |
+| 16 | **Rider picks up**, **Rider arrives 15 min late** | Arrived 9:22 PM; ₹25 credit for each of 5 members, automatically; surplus turns to −₹16 | The promise has a real cost, and we show it |
+| 17 | **Simulator: advance clock +2m** three times | After the 5-minute grace, bags move: Rohith's to Mobina (his delegate), the others to the runner, Mobina's own to the gate shelf. "No fines" | No late-pickup fee. Bags are never left with the rider |
 
-### Part C: more food and the failure cases
+The prices in the example are with the default settings and sample data.
+
+### Part C: more windows and the failure cases
 
 | # | Do | On screen | Say |
 |---|---|---|---|
-| 17 | Demo line 11 | A 10:00 PM window opens with Campus Chai & Rolls | Any student can start another window |
-| 18 | Lines 12 to 14 | Roll ₹65, then ₹33 with "same", then ₹22 with Maggi and chai | Dinner, snacks and chai use the same rules |
-| 19 | **Show a too-small window** | Two students: normal delivery | Under 3 there is no pool, and nobody is stuck |
+| 18 | Demo line 11 | A 10:00 PM window opens with Campus Chai & Rolls, "Needs 3 to pool, no upper limit" | Any student can start another window |
+| 19 | Lines 12 to 14 | Roll ₹65, then ₹38 with "same", then ₹31 with Maggi and chai | Dinner, snacks and chai use the same rules |
+| 20 | In the 9:00 window, type "add a chicken biryani for me" as Meghana | "Meghana, orders for 9:00 PM–9:15 PM are closed. Join the 10:00 PM–10:15 PM window, or order normally at about ₹62.58" | Late joiners get the next window or normal delivery |
+| 21 | Before sending, press **… sold out** under "Who's in" | Only the students with that dish see **Swap** or **Refund**; the window continues | One missing item does not cancel anyone else |
+| 22 | **Show a too-small window** | Two students at cutoff: each chooses **Switch to normal delivery at ₹62.58** or **Cancel free** | Under 3 there is no pool, and nobody is stuck |
+| 23 | **Show a 100-person window** | 100 students across 4 restaurants. Biryani shows "Full for 10:00 PM" while the others stay open. Step through the cutoffs, then send: about 9 runs and 10–12 pickups (≈ ₹620–690), every member at least ₹15 and saving, Swiggy surplus positive | Full bags add rider runs to the same window. Nobody is turned away |
+| 24 | **Show a late window** | A rider misses the window: credits issued automatically | |
 
-### Part D: what we built before this idea
+### Part D: Student Web on the same windows
 
-Say first: "Before pooled windows, we built Gate Windows, where each student orders alone and picks a 15-minute slot. The routing engine and Swiggy connection come from it. Its prices are the old model's."
+Student Web (**Student Web** tab, or **Pooled gate window** on the delivery-mode screen) shows the same pooled windows as the chat: same fees, gates, cutoffs and data, for the student picked at the top. Start a window, add dishes from the menu, see your locked fee, status, pay and pickup code. The old individual-order Gate Windows pricing (₹45 base, "₹41 if coordinated", ₹4 credit, 5% charges) and its 15-item and headcount caps are gone. The old page is kept in the code as `StudentWebPage.jsx` (legacy, not routed).
 
 | # | Page | Do | Point to show |
 |---|---|---|---|
-| 20 | **Student Web** | Browse Restaurants → Royal Spice → ADD → View Cart → Change Gate → pick a slot → Review Order & Confirm → tick the box → Confirm | Gate and slot choice, confirmation guard, order timeline, window changes before pickup |
-| 21 | **Ops & Map** | Press **4-Student Scenario** | Three orders share one run; the fourth is kept separate because of detour |
-| 22 | **Ops & Map** → Inspect Batch 1 | **Start Pickups**, **Arrive at Gate (Notify)** | Route on a map, the reason for the grouping, gate alert |
-| 23 | **Ops & Map** | **Rider Capacity = 2** or **Delay Rest. C** | The plan changes when conditions change |
-| 24 | **Swiggy MCP** | Scroll both capability lists | Exactly what comes from Swiggy and what we simulate |
-| 25 | **Economics** | Change the number of students and restaurants | One window's money, next to Swiggy's published figures |
+| 25 | **Student Web** | Start a window, add a dish, open the window from the list | One model across chat and web |
+| 26 | **Ops & Map** | Press **4-Student Scenario** | Three orders share one run; the fourth is kept separate because of detour |
+| 27 | **Ops & Map** → Inspect Batch 1 | **Start Pickups**, **Arrive at Gate (Notify)** | Route on a map, the reason for the grouping, gate alert |
+| 28 | **Swiggy MCP** | Scroll both capability lists | Exactly what comes from Swiggy and what we simulate |
+| 29 | **Economics** | Change the number of students and restaurants | One window's money, next to Swiggy's published figures |
 
-Do 21 after 20: the scenario button clears the older orders. Do not show the **Mode A vs Mode B** table on the Ops page as a selling point. In the normal scenario it shows the old slot model costing more per order than ordinary batching (see question 6 below).
+Do not show the **Mode A vs Mode B** table on the Ops page as a selling point. It describes the old slot model.
 
 ### Part E: close (30 s)
 
-Say: "Students pay less when enough of them join, and are told when they would not. The same dinner reaches one gate in fewer trips. We need Swiggy for three things we simulated: pooled carts, batched dispatch and split payment. We want to test it with one hostel."
+Say: "Students pay less the more of them join, never more than the price they saw, and are told when joining would not save them money. The same dinner reaches one gate in fewer trips. We need Swiggy for three things we simulated: pooled carts, batched dispatch and split payment. We want to test it with one hostel."
 
 ## 4. Three-minute cut
 
@@ -102,33 +110,34 @@ Say: "Students pay less when enough of them join, and are told when they would n
 |---|---|
 | 0:00–0:20 | Part A |
 | 0:20–1:30 | Steps 1, 2, 4, 5, 6, 10 |
-| 1:30–2:15 | Steps 11, 12, 13, 16 |
-| 2:15–2:40 | Steps 22 and 24 |
+| 1:30–2:20 | Steps 11, 12, 13, 14, 16 |
+| 2:20–2:40 | Step 23 |
 | 2:40–3:00 | Part E |
 
 ## 5. Everything there is to show
-
-**Huddle Windows (current idea)**
 
 | Feature | Where | Step |
 |---|---|---|
 | Plain-language group chat, small talk ignored | Group Chat | 1, 3 |
 | Mess rating opens a window | Group Chat | 1 |
 | Typed orders, notes, several dishes, "same for me", cancel | Group Chat | 4, 6, 8 |
-| Ten sample restaurants, six offered per chat window; menus with biryani, pizza, noodles, burgers, tiffins, rolls, drinks, desserts | Window menu | 18 |
-| Falling fee with floor, no cap | Fee panel | 2, 4, 10 |
-| Honest solo price comparison | Fee panel | 2, 10 |
-| Second restaurant unlocks at 2; at most 2 | Chat and fee panel | 5, 6, 7 |
-| Cutoff, rider runs, cooking start times, rider pay | Rider plan | 11 |
-| Money breakdown | Rider plan, Economics | 12, 25 |
-| UPI split pay, dry run badge | Split pay | 13, 14 |
-| Floor runner and checklist | Collect at the gate | 15 |
-| On-time promise and credits | Collect at the gate | 16 |
-| Fallback when too few join | Button | 19 |
+| No headcount cap; full bags add runs to the same window | Window card, 100-person window | 7, 23 |
+| Per-restaurant cutoff and countdown; kitchen "Full for 9:00" | Restaurant chips | 10, 23 |
+| Price lock: fee shown at join is the most you pay | Fee panel, chat replies | 2, 4, 10 |
+| Honest "joining doesn't save you money right now" | Fee panel | 2 |
+| Reserved → Confirmed → Paid → Preparing → On the way → Arrived | Who's in | 11–17 |
+| 5-minute pay window; unpaid dropped before ordering | Split pay, chat | 12 |
+| Fallback: normal delivery or cancel free | Who's in | 22 |
+| Join after cutoff: next window or normal delivery | Chat | 20 |
+| Sold-out item: swap or refund only those students | Who's in | 21 |
+| Demo-constraint host orders | Rider plan | 13 |
+| Money breakdown with labelled assumptions | Rider plan, Economics | 14, 29 |
+| Private 4-digit code, delegate as floor runner, runner reward | Collect at the gate | 15 |
+| 5-minute grace, then delegate/runner/shelf; no late fee | Collect at the gate | 17 |
+| Late rider: automatic credit | Collect at the gate | 16, 24 |
+| Student Web on the same windows | Student Web | 25 |
 
-To say "cancel": type `count me out` while the window is open.
-
-**Earlier Gate Windows layer:** steps 20 to 24.
+To say "cancel": type `count me out` while your restaurant is still open.
 
 ## 6. Why this works for the hackathon
 
@@ -137,24 +146,26 @@ The brief we are working to weighs the business case at 70% and the prototype vi
 | Point | What supports it | Still to prove |
 |---|---|---|
 | A real, narrow problem: hostel gates, a fixed dinner hour, weak mess nights | Our own campus experience | A student survey with numbers |
-| Students have a reason to invite others | The fee falls from ₹65 alone to ₹15 | That they do invite |
+| Students have a reason to invite others | The fee falls from ₹65 alone to about ₹22, and never rises after you join | That they do invite |
 | It is honest with the customer | Says when joining does not save money; the platform fee never counts as a saving | |
-| Swiggy makes fewer trips for the same food | Demo window: 9 deliveries become 2 runs | Real trip costs; ours are assumptions |
+| Swiggy makes fewer trips for the same food | Demo window: 9 deliveries become 1 run; 100 students need about 9 runs | Real trip costs; ours are assumptions |
 | Possible extra orders on bad mess nights | The mess trigger | Not measured at all. Present as a hypothesis |
 | It fits what Swiggy offers developers | Restaurants, menus and cart prices through Food MCP | A run with a real account |
 | It adds something | Swiggy already has scheduled delivery, rider batching and group ordering. This adds a shared drop point with a falling fee, split pay and a floor runner | |
 | It learns from others | Pinhaofan, Foodsby, DoubleDash, Piggyback, Grab (first page) | Check each claim against its source |
-| We tested the edges | Too few students, a third restaurant, a late rider | |
+| We tested the edges | Too few students, unpaid members, a sold-out dish, a full kitchen, a late rider, 100 students | |
 
 ## 7. Questions judges may ask
 
-1. **Do riders earn less?** As a group, yes. Under our rates, 9 solo trips would pay about ₹351 and the 2 pooled runs pay ₹114. Each run pays more than a solo trip, but there are fewer. This needs rider consultation and a pilot.
-2. **Does Swiggy make money?** Delivery fees minus delivery costs is ₹33 in the demo window, ₹18 after the runner reward. A late window loses money (−₹107).
-3. **What is "Swiggy earns"?** Commission at 26.1% plus platform fees on the whole order. Those orders would earn it ordered alone too, so it is not a gain from pooling, and adding the platform fee may count it twice.
-4. **Does KL University allow this?** No. Outside delivery is banned there. The demo uses KL names for a model of a campus where delivery stops at the gate. Name a real gate-delivery campus only after you have confirmed its rule.
-5. **Is the chat AI?** No. It follows fixed English phrase rules. It does not read Telugu or Hindi, and it can miss unusual phrasing.
-6. **Does batching by slot always help?** No. Our earlier experiment shows fixed slots costing more per order than ordinary batching in some scenarios. Huddle pools people who chose the same window and gate, and that still needs a pilot to prove.
-7. **What if the host is not paid?** The prototype has no payment check. Pay-to-join is an open decision.
+1. **Do riders earn less?** As a group, yes. Each run pays more than a solo trip, but there are fewer runs: ₹99 for the demo window's one run. Rider pay is ₹20 per pickup + ₹15 per drop + ₹4 per item, our assumption. This needs rider consultation and a pilot.
+2. **Does Swiggy make money?** The Swiggy delivery surplus (fees collected minus rider payout, runner reward and credits) is ₹124 in the demo window, and positive in the 100-person window. A late window loses money (−₹16 after ₹125 of credits).
+3. **Why does each student pay what they pay?** Fee = max(₹15, solo fee − 60% of the saving pooling creates for them). Swiggy keeps the other 40%. The fee shown when you join is the most you pay: it can only drop, and Swiggy absorbs extra rider runs.
+4. **What is the commission number?** An estimate at 26.1%, Swiggy's reported company-wide average take rate, not this product's real number. Those orders would earn it ordered alone too, so it is not a gain from pooling.
+5. **Does KL University allow this?** No. Outside delivery is banned there. The demo uses KL names for a model of a campus where delivery stops at the gate. Name a real gate-delivery campus only after you have confirmed its rule.
+6. **Is the chat AI?** No. It follows fixed English phrase rules. It does not read Telugu or Hindi, and it can miss unusual phrasing.
+7. **Does batching by slot always help?** No. Our earlier experiment shows fixed slots costing more per order than ordinary batching in some scenarios. Huddle pools people who chose the same window and gate, and that still needs a pilot to prove.
+8. **What if someone does not pay?** Each confirmed student has 5 minutes after their restaurant's cutoff. Anyone unpaid is dropped before the order is sent and the host is told. Payment is still confirmed by hand, not verified.
+9. **Why is there no size limit?** Because more people make it cheaper. The only limits are a rider bag (12 orders; a full bag adds a run to the same window), a restaurant's capacity per window (only that restaurant shows "Full"), and the prototype's one-account, ₹1,000-a-cart Swiggy limit (the window is placed as several host orders, labelled "Demo constraint").
 
 ## 8. What is real and what is simulated
 
@@ -171,29 +182,38 @@ Without a connected account, every restaurant and price is sample data we wrote.
 
 ## 9. Fee rules and assumptions
 
-- Delivery fee = ₹30 drop ÷ all members in the window + ₹35 pickup ÷ members at your restaurant, rounded up, never below ₹15. No cap. Order from both restaurants and you pay a share of both pickups.
-- The second restaurant counts once 2 members order from it. Until then the order waits, and at cutoff it is left out.
+- **Delivery cost** of a window = pickups × ₹35 + rider runs × ₹30 (illustrative assumption). A run carries up to 12 orders; one student's cart is one order. Bags are filled largest restaurant first.
+- **Each student's share** = runs × ₹30 ÷ everyone in the window + their restaurant's pickups × ₹35 ÷ students at that restaurant.
+- **Fee** = max(₹15, solo fee − 60% × (solo fee − share)), rounded up. The 60/40 split is a setting.
+- **Price lock:** the fee shown when you join is your maximum. It only drops. Swiggy absorbs extra runs. Changing your own restaurants resets the lock to the new fee. At your restaurant's cutoff the fee becomes final.
+- If the pooled fee + platform fee would not beat ordering alone, the window says "Joining doesn't save you money right now".
+- An extra restaurant counts once 2 students order from it; until then the order waits, and at that restaurant's cutoff it is left out. At most 4 restaurants per window (route length and food temperature; a setting).
+- **Cutoff** per restaurant = window start − (cook time + ride + 10-min buffer). Then 5 minutes to pay.
 - Solo price = delivery charge + platform fee. Live windows use your real Swiggy cart; sample windows use ₹45, labelled illustrative.
 
 Change the numbers through `POST /api/config`.
 
 | Setting | Default | Whose number |
 |---|---|---|
-| Pickup and drop cost used in the fee | ₹35, ₹30; floor ₹15 | Ours |
+| Pickup and run cost used in the fee | ₹35, ₹30; floor ₹15 | Ours, illustrative |
+| Student share of the saving | 60% (Swiggy 40%) | Ours |
+| Orders per rider run | 12 | Ours |
+| Restaurant capacity per window | 40 orders | Ours |
+| Restaurants per window | 4 | Ours |
+| Cutoff buffer, pay window | 10 min, 5 min | Ours |
+| Prototype cart limit (Swiggy MCP) | ₹1,000 per cart, one account, one restaurant | Swiggy MCP, as documented |
 | Solo delivery price in sample windows | ₹45 | Ours, illustrative |
 | Delivery cost of one solo trip | ₹45 | Ours |
 | Rider pay | ₹20 per pickup, ₹15 per drop, ₹4 per item | Ours |
 | Floor runner reward, late credit | ₹15, ₹25 per member | Ours |
-| Items one rider carries | 10 | Ours |
-| Minimum pool, cutoff, window length | 3 students, 40 minutes before, 15 minutes | Ours |
+| Pickup grace before the bag moves on | 5 minutes, no fee | Ours |
+| Minimum pool, window length | 3 students, 15 minutes | Ours |
 | Mess trigger | average 2.5 or lower from at least 2 students | Ours |
 | Food per student on the Economics page | ₹250 | Ours |
 | Platform fee | ₹17.58 | Swiggy's published fee incl. GST, March 2026 |
 | Take rate | 26.1% | Swiggy's reported company-wide food delivery figure, Q2 FY27 |
 
 The last two describe all of Swiggy, not this product.
-
-**Economics page default** (8 students, 6 and 2): students save ₹226, delivery cost saved ₹273, rider ₹87, ₹32 left after the runner reward, "Swiggy earns" ₹662.64.
 
 **UPI:** QR codes use the placeholder `demo-host@invalid`, so no money can move. To show a real ID, set `HUDDLE_HOST_VPA` and `HUDDLE_HOST_NAME` to the host's own, with their consent, and keep it out of the public video.
 
@@ -218,11 +238,11 @@ The prototype video script is in [video/SCRIPT.md](video/SCRIPT.md).
 - [ ] Video: submit an accessible link. No length limit is stated. Do not post it publicly: that needs Swiggy's approval.
 - [ ] Find out which campus rule you are designing for, and say that KL University does not allow outside delivery.
 - [ ] Run the live Swiggy path once, or say plainly in the video that the data is sample data.
-- [ ] Decide: keep the platform fee in "Swiggy earns"? Is a ₹25 late credit affordable? Does the host pay first or do members pay to join?
+- [ ] Decide: is a ₹25 late credit affordable? Is the 60/40 saving split right? Should payment be verified rather than host-confirmed?
 - [ ] Check the borrowed-ideas figures on the first page against their sources.
 - [ ] Make the deck and the "FFT 2.0" document describe the same idea as this prototype.
 - [ ] Record, then watch once with sound to check every number you say is on screen.
 
 ## Not built
 
-WhatsApp or Telegram bot, payment verification, real order placement (deliberately out), more than one hostel group, daily reset of ratings (use Reset), and a cutoff timer (it is a button).
+WhatsApp or Telegram bot, payment verification, real order placement (deliberately out), more than one hostel group, daily reset of ratings (use Reset), and a real-time clock: each window has a simulated clock you move with **+5 min** and **Skip to …**.
