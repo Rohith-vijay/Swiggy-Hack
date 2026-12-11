@@ -160,7 +160,7 @@ The brief we are working to weighs the business case at 70% and the prototype vi
 1. **Do riders earn less?** As a group, yes. Each run pays more than a solo trip, but there are fewer runs: ₹99 for the demo window's one run. Rider pay is ₹20 per pickup + ₹15 per drop + ₹4 per item, our assumption. This needs rider consultation and a pilot.
 2. **Does Swiggy make money?** The Swiggy delivery surplus (fees collected minus rider payout, runner reward and credits) is ₹124 in the demo window, and positive in the 100-person window. A late window loses money (−₹16 after ₹125 of credits).
 3. **Why does each student pay what they pay?** Fee = max(₹15, solo fee − 60% of the saving pooling creates for them). Swiggy keeps the other 40%. The fee shown when you join is the most you pay: it can only drop, and Swiggy absorbs extra rider runs.
-4. **What is the commission number?** An estimate at 26.1%, Swiggy's reported company-wide average take rate, not this product's real number. Those orders would earn it ordered alone too, so it is not a gain from pooling.
+4. **What is the commission number?** An estimate at 26.1%, Swiggy's reported company-wide average take rate ("over 26%" on the Q2 FY27 call), not this product's real number. Those orders would earn it ordered alone too, so it is not a gain from pooling.
 5. **Does KL University allow this?** No. Outside delivery is banned there. The demo uses KL names for a model of a campus where delivery stops at the gate. Name a real gate-delivery campus only after you have confirmed its rule.
 6. **Is the chat AI?** No. It follows fixed English phrase rules. It does not read Telugu or Hindi, and it can miss unusual phrasing.
 7. **Does batching by slot always help?** No. Our earlier experiment shows fixed slots costing more per order than ordinary batching in some scenarios. Huddle pools people who chose the same window and gate, and that still needs a pilot to prove.
@@ -213,7 +213,22 @@ Change the numbers through `POST /api/config`.
 | Platform fee | ₹17.58 | Swiggy's published fee incl. GST, March 2026 |
 | Take rate | 26.1% | Swiggy's reported company-wide food delivery figure, Q2 FY27 |
 
-The last two describe all of Swiggy, not this product.
+The last two describe all of Swiggy, not this product. Sources: platform fee ₹17.58 incl. GST from 24 Mar 2026 ([Business Today](https://www.businesstoday.in/technology/story/swiggy-hikes-platform-fee-to-rs-1758-per-order-follows-zomatos-recent-increase-522031-2026-03-24), [ThePrint](https://theprint.in/economy/after-zomato-swiggy-hikes-platform-fee-by-17-pc-to-rs-17-58-per-order/2887549)); take rate "over 26%" from the Q2 FY27 earnings call ([Sovrenn summary](https://www.sovrenn.com/knowledge/swiggy-q2-fy27-concall-25-to-30-food-marketplace-growth-outlook)). Q2 FY27 food delivery revenue ₹2,338 cr on ₹10,054 cr GOV ([Inc42](https://inc42.com/buzz/swiggy-q2-loss-narrows-16-yoy-to-₹922-cr-revenue-jumps-36/)) works out to about 23%, so say "about a quarter of order value" if asked, and check the shareholder letter before quoting 26.1%.
+
+### Is the optimiser real?
+
+Yes. At the last restaurant's cutoff the backend sends every order (one per student per restaurant) to the Python service at `POST /assign-pools`. It runs Google OR-Tools capacitated routing over the restaurant stops: fewest rider runs first, then least distance, with a 12-order bag, a 20-minute food-age limit and a detour limit between pickups. It then back-schedules each kitchen's cook start so food is ready when the rider arrives. If the service is down, the backend uses its own bag-packing estimate and the window shows that solver instead of `OR_TOOLS`. Rider runs, pickups, rider pay and the money panel after cutoff all come from this plan; fees were locked earlier from the estimate, and Swiggy absorbs any difference.
+
+Measured on the seeded KL University restaurants and riders, 11 Dec 2026 (the random rows are two of eight random windows):
+
+| Window | Orders | No pooling | OR-Tools | Greedy packer |
+|---|---|---|---|---|
+| Demo window (6 biryani + 4 tiffins) | 10 | 10 trips, 22.1 km | 1 run, 2 pickups, 2.7 km | 1 run, 2.7 km |
+| 100-person window (40/30/20/10) | 100 | 100 trips, 217 km | 9 runs, 10 pickups, 48.7 km | 9 runs, 46.3 km |
+| Random window, 5 restaurants | 31 | 31 trips, 61 km | **4 runs**, 16.3 km | 5 runs, 17.5 km |
+| Random window, 2 restaurants | 23 | 23 trips, 29 km | **2 runs**, 3.8 km | 3 runs, 5.8 km |
+
+`optimizer/tests/test_pool_benchmark.py` checks this on every test run: over 12 random windows OR-Tools never needed more runs than the greedy packer and saved a run in some; no bag went over 12 and no food waited over 20 minutes. In the running app the 100-person window plans 9 runs and 10 pickups, so the delivery cost falls from the ₹690 estimate to ₹620 and Swiggy's delivery surplus rises from ₹1,465 to ₹1,505. Distances are straight-line × 1.28 for roads, not a maps API.
 
 **UPI:** QR codes use the placeholder `demo-host@invalid`, so no money can move. To show a real ID, set `HUDDLE_HOST_VPA` and `HUDDLE_HOST_NAME` to the host's own, with their consent, and keep it out of the public video.
 
@@ -224,7 +239,23 @@ The last two describe all of Swiggy, not this product.
 3. Open a new window by typing `anyone up for biryani at 9?`. It is badged **Live Swiggy MCP** only if Swiggy returned restaurants; otherwise it says **Sample data** and shows the reason.
 4. Add items, then **Get real solo prices**. For each person this fills your Swiggy cart, reads delivery charge and total, and empties the cart. It stops if your cart already has items.
 
-**This path has only been tested against a mock built from Swiggy's published reference. Try it with a real account before recording.** Items that need a size or add-on choice cannot be priced yet. Hide your address in the recording.
+**Tested with a real Swiggy account on 11 Dec 2026.** Sign-in, saved addresses, restaurant search, menus, a live window and real cart prices all worked. Example from that run, Hotel Subani near the test address:
+
+| Student | Dish | Swiggy delivery | Swiggy to-pay alone | Solo fee (delivery + ₹17.58) | Pooled fee |
+|---|---|---|---|---|---|
+| Rohith | Chicken Fry ₹295 | ₹25 | ₹354 | ₹42.58 | ₹23 |
+| Mobina | Chicken Fry ₹295 | ₹25 | ₹354 | ₹42.58 | ₹23 |
+| Sneha | Kichidi ₹140 | ₹35 | ₹202 | ₹52.58 | ₹27 |
+
+The cart was empty before and after, and no order was placed. Things to know before recording:
+
+- **Sign in within 10 minutes.** Swiggy's sign-in page expires after 10 minutes ("Invalid consent session"). Click **Connect Swiggy** again for a fresh one.
+- **Sign in after every backend restart.** The token is kept only in the backend's memory. It lasts about 5 days otherwise.
+- **Your cart must be empty**, or pricing stops. Pricing fills your cart for a moment and then empties it.
+- Dishes with a **size choice** cannot be priced yet. Dishes with optional add-ons are priced plain.
+- Sponsored "(Ad)" listings are put last, so a window's main restaurant is an organic result.
+- **Approximate map:** live search gives distance but no coordinates, so live restaurants sit on the map at the right distance in an estimated direction. The rider routes for live windows are approximate, and the window says so.
+- Hide your address and phone number in the recording.
 
 ## 11. Before you submit
 
@@ -237,7 +268,7 @@ The prototype video script is in [video/SCRIPT.md](video/SCRIPT.md).
 - [ ] Primary research is mandatory. Survey hostel students: how often they skip mess dinner, order alone, and would wait for a window. Put the real numbers and what they changed in the deck.
 - [ ] Video: submit an accessible link. No length limit is stated. Do not post it publicly: that needs Swiggy's approval.
 - [ ] Find out which campus rule you are designing for, and say that KL University does not allow outside delivery.
-- [ ] Run the live Swiggy path once, or say plainly in the video that the data is sample data.
+- [x] Run the live Swiggy path once (done 11 Dec 2026, see section 10). In the video, say which windows are live and which are sample data.
 - [ ] Decide: is a ₹25 late credit affordable? Is the 60/40 saving split right? Should payment be verified rather than host-confirmed?
 - [ ] Check the borrowed-ideas figures on the first page against their sources.
 - [ ] Make the deck and the "FFT 2.0" document describe the same idea as this prototype.

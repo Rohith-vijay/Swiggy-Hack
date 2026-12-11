@@ -107,7 +107,7 @@ function SwiggySource({ catalog, run, busy }) {
 }
 
 /** The one thing to do next for the selected window. */
-function NextStep({ entry, state, run, busy }) {
+export function NextStep({ entry, state, run, busy }) {
   if (!entry) {
     const votes = state.messRatings.length;
     return (

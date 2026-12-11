@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Users } from 'lucide-react';
+import { RotateCcw, Users } from 'lucide-react';
 import { api } from '../services/api';
 import { useApp } from '../context/AppContext';
 import WindowCard from '../components/huddle/WindowCard';
 import { MemberStatusCard } from '../components/huddle/MemberStatus';
 import { CollectCard, PayCard, RunsCard } from '../components/huddle/AfterCutoff';
 import { Badge, Button, Card, rupees } from '../components/huddle/ui';
+import { NextStep } from './HuddleChatPage';
 
 const TIMES = ['8:30pm', '9pm', '9:30pm', '10pm', '10:30pm', '11pm'];
 
@@ -64,7 +65,21 @@ export default function StudentPooledPage() {
   return (
     <div className="space-y-4 p-4">
       <div className="space-y-1">
-        <h1 className="font-display text-xl font-extrabold text-slate-900">Gate windows</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-display text-xl font-extrabold text-slate-900">Gate windows</h1>
+          <Button
+            small
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                setSelectedId(null);
+                return api.huddleReset();
+              })
+            }
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Reset demo
+          </Button>
+        </div>
         <p className="text-sm text-slate-600">
           One shared delivery to your hostel gate. Anyone can join; the more who join, the less each pays. These are the same
           windows as the <Link to="/chat" className="font-semibold text-[#FC8019] underline">group chat</Link>.
@@ -148,6 +163,7 @@ export default function StudentPooledPage() {
             ← All windows
           </Button>
           <WindowCard key={entry.pool.id} entry={entry} persona={persona} run={run} busy={busy} />
+          <NextStep entry={entry} state={state} run={run} busy={busy} />
           <MemberStatusCard entry={entry} persona={persona} run={run} busy={busy} />
           <PayCard entry={entry} host={state.host} run={run} busy={busy} />
           <CollectCard entry={entry} persona={persona} run={run} busy={busy} />

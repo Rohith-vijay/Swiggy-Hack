@@ -6,12 +6,12 @@ Submission is due 22 Dec.
 
 | Check | Result |
 |---|---|
-| Optimiser tests | 13 passed |
-| Backend tests | 33 passed, 15 of them in `HuddleRulesTests` (one or more per rule below), with the `jdk.net.unixdomain.tmpdir` option noted in `DEMO.md` |
+| Optimiser tests | 27 passed, 14 of them in `test_pool_benchmark.py`: over 12 random windows OR-Tools never needs more runs than a greedy packer, keeps bags at 12 or fewer and food under 20 minutes, and covers every order once |
+| Backend tests | 34 passed, 15 of them in `HuddleRulesTests` (one or more per rule below), with the `jdk.net.unixdomain.tmpdir` option noted in `DEMO.md` |
 | Frontend build | Passed |
 | Click-through in a browser (11 Dec, after the pooled-window rules) | Mess vote opens a window, chat orders, per-restaurant countdowns, price lock, neighbours, cutoff and confirmation, one student unpaid and dropped, orders sent, demo-constraint host orders, money panel, sold-out swap and refund, rider picks up and arrives, grace period moves bags with no fee, too-small window (normal delivery and cancel free), 100-person window with a full kitchen and 9 runs, Student Web starting a window and adding a dish |
 | Upgrade of an existing local database | Two missing columns found and added to `schema-upgrade.sql` (`arrived_at`, `sim_clock_offset_minutes`) |
-| Real Swiggy account | **Not tested.** Only a mock of the published reference |
+| Real Swiggy account | **Tested 11 Dec 2026.** Sign-in, addresses, search, menus, live window and real cart prices worked, and the cart was emptied; no order placed. Fixed during the test: optional add-ons no longer block pricing, and sponsored "(Ad)" listings are never the main restaurant |
 
 ## Rules of the pooled window (11 Dec)
 

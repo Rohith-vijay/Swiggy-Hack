@@ -96,6 +96,46 @@ class HuddleLiveCatalogTests {
         assertNotNull(((Map<String, Object>) state.get("catalog")).get("lastError"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void sponsoredListingIsNeverTheMainRestaurantAndOptionalAddOnsStillGetPriced() throws Exception {
+        // Seen live on 11 Dec 2026: Swiggy's first search result was an "(Ad)" listing nobody ordered from,
+        // and most real dishes have optional add-ons.
+        when(oauthService.isAuthenticated()).thenReturn(true);
+        reply("search_restaurants", """
+                {"restaurants":[
+                  {"id":"201","name":"Promoted Meals (Ad)","cuisines":["Biryani"],"deliveryTimeMinutes":30,"distanceKm":4,"availabilityStatus":"OPEN"},
+                  {"id":"202","name":"Hotel Local","cuisines":["Biryani"],"deliveryTimeMinutes":25,"distanceKm":1.2,"availabilityStatus":"OPEN"}]}""");
+        reply("get_restaurant_menu", """
+                {"categories":[{"title":"Mains","items":[
+                  {"id":"9101","name":"Chicken Fry","price":295,"inStock":1,"hasVariants":false,"hasAddons":true},
+                  {"id":"9102","name":"Family Pack","price":999,"inStock":1,"hasVariants":true}]}]}""");
+        reply("update_food_cart", "{}");
+        reply("flush_food_cart", "{}");
+
+        huddleService.resetForDemo(true);
+        catalog.selectAddress("addr-1", "Hostel gate");
+        Map<String, Object> state = huddleService.processChatCommand("STU-ROHITH", "Rohith", null, "/huddle biryani 9pm", null);
+        HuddlePool pool = (HuddlePool) ((List<Map<String, Object>>) state.get("pools")).get(0).get("pool");
+        assertEquals("202", pool.getPrimaryRestaurantId(), "an organic result leads, the ad goes last");
+        List<HuddleCatalogService.HuddleRestaurant> shortlist = (List<HuddleCatalogService.HuddleRestaurant>)
+                ((List<Map<String, Object>>) state.get("pools")).get(0).get("curatedRestaurants");
+        assertEquals("Promoted Meals (Ad)", shortlist.get(shortlist.size() - 1).name());
+
+        catalog.menu("202", HuddleCatalogService.LIVE);
+        when(mcpClient.callTool(eq("get_food_cart"), any())).thenReturn(
+                json.readTree("{}"),
+                json.readTree("""
+                        {"data":{"items":[{}],"pricing":{"item_total":295,"delivery_charge":25,"taxes_and_charges":34,"to_pay":354}}}"""));
+        Map<String, Object> quote = catalog.quote("202", "Hotel Local", Map.of("9101", 1), false);
+        assertEquals(354.0, ((Number) quote.get("toPayInr")).doubleValue(), "optional add-ons do not block pricing");
+
+        IllegalStateException sized = assertThrows(IllegalStateException.class,
+                () -> catalog.quote("202", "Hotel Local", Map.of("9102", 1), false));
+        assertTrue(sized.getMessage().contains("size choice"));
+        verify(mcpClient, never()).callTool(eq("place_food_order"), any());
+    }
+
     private void reply(String tool, String body) throws Exception {
         when(mcpClient.callTool(eq(tool), any())).thenReturn(json.readTree(body));
     }

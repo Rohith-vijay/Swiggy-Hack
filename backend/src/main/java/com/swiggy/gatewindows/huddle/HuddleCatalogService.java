@@ -42,6 +42,7 @@ public class HuddleCatalogService {
     private final Map<String, HuddleRestaurant> liveRestaurants = new ConcurrentHashMap<>();
     private final Map<String, List<MenuItemEntity>> liveMenus = new ConcurrentHashMap<>();
     private final Map<String, MenuItemEntity> liveItems = new ConcurrentHashMap<>();
+    /** Items with a size/variant choice: the prototype cannot pick one, so they are not priced. */
     private final Set<String> itemsNeedingCustomisation = ConcurrentHashMap.newKeySet();
 
     public HuddleCatalogService(RestaurantRepository restaurantRepository, MenuItemRepository menuItemRepository,
@@ -91,21 +92,29 @@ public class HuddleCatalogService {
                     String availability = r.path("availabilityStatus").asText("OPEN");
                     if (id.isBlank() || eta <= 0 || eta > minutesAvailable || !"OPEN".equalsIgnoreCase(availability)) continue;
                     found.putIfAbsent(id, toLiveRestaurant(r, id, eta, gate));
-                    if (found.size() >= SHORTLIST_SIZE) break;
+                    if (found.size() >= SHORTLIST_SIZE * 2) break;
                 }
-                if (found.size() >= SHORTLIST_SIZE) break;
+                if (found.size() >= SHORTLIST_SIZE * 2) break;
             }
             lastLiveError = found.isEmpty() ? "Swiggy returned no open restaurant that can reach this window." : null;
         } catch (RuntimeException ex) {
             lastLiveError = "Live Swiggy search failed: " + ex.getMessage();
             return List.of();
         }
-        List<HuddleRestaurant> out = List.copyOf(found.values());
+        // Sponsored "(Ad)" listings go last, so the window's main restaurant is an organic result.
+        List<HuddleRestaurant> out = found.values().stream()
+                .sorted(java.util.Comparator.comparing(HuddleCatalogService::isSponsored))
+                .limit(SHORTLIST_SIZE)
+                .toList();
         if (!out.isEmpty()) {
             liveShortlists.put(poolId, out);
             out.forEach(r -> liveRestaurants.put(r.id(), r));
         }
         return out;
+    }
+
+    static boolean isSponsored(HuddleRestaurant r) {
+        return r.name() != null && r.name().trim().toLowerCase(java.util.Locale.ROOT).endsWith("(ad)");
     }
 
     private HuddleRestaurant toLiveRestaurant(JsonNode r, String id, int eta, CampusGate gate) {
@@ -179,7 +188,8 @@ public class HuddleCatalogService {
                     i.path("isVeg").asBoolean(false), i.path("isBestseller").asBoolean(false));
             item.setSwiggyMenuItemId(id);
             item.setDataSource(LIVE);
-            if (i.path("hasVariants").asBoolean(false) || i.path("hasAddons").asBoolean(false)) {
+            // Add-ons are usually optional, so those items are tried plain; Swiggy says if one is required.
+            if (i.path("hasVariants").asBoolean(false)) {
                 itemsNeedingCustomisation.add(id);
             }
             out.add(item);
@@ -205,7 +215,7 @@ public class HuddleCatalogService {
         for (String itemId : quantities.keySet()) {
             if (itemsNeedingCustomisation.contains(itemId)) {
                 throw new IllegalStateException("An item from " + restaurantName
-                        + " needs a size or add-on choice, which this prototype does not collect yet.");
+                        + " needs a size choice, which this prototype does not collect yet.");
             }
         }
         Map<String, Object> cartArgs = Map.of("addressId", addressId, "restaurantName", restaurantName);
@@ -214,9 +224,15 @@ public class HuddleCatalogService {
         }
         List<Map<String, Object>> cartItems = new ArrayList<>();
         quantities.forEach((id, qty) -> cartItems.add(Map.of("menu_item_id", id, "quantity", qty)));
-        mcpClient.callTool("update_food_cart", Map.of("restaurantId", restaurantId, "restaurantName", restaurantName,
-                "addressId", addressId, "cartItems", cartItems));
         try {
+            try {
+                mcpClient.callTool("update_food_cart", Map.of("restaurantId", restaurantId, "restaurantName", restaurantName,
+                        "addressId", addressId, "cartItems", cartItems));
+            } catch (SwiggyMcpClient.SwiggyMcpException ex) {
+                if (ex.getHttpStatus() == 401) throw ex;
+                throw new IllegalStateException("Swiggy would not add " + restaurantName + "'s items to the cart"
+                        + " (an add-on may be required): " + ex.getMessage());
+            }
             JsonNode pricing = find(mcpClient.callTool("get_food_cart", cartArgs), "pricing");
             if (!pricing.hasNonNull("to_pay")) {
                 throw new IllegalStateException("Swiggy returned no price for this cart.");
